@@ -93,6 +93,10 @@ pub struct Rival {
     pub seed: u32,
     /// The rival this crew is trading fire with, plus one.
     pub foe: u8,
+    /// Kits and cells carried, used between fights.
+    pub heals: u8,
+    /// Ticks left running from the player to patch up.
+    pub fleeing: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
@@ -727,7 +731,8 @@ impl State {
         let clock = self.royale.clock;
         let player = [self.body.x, self.body.y];
         let next = self.royale.ring.to;
-        let late = self.royale.ring.phase >= 4;
+        let late = self.royale.ring.phase >= 5;
+        let early = self.royale.ring.phase < 2;
         for i in 0..RIVALS {
             if (clock + i as u32) % 15 != 0 {
                 continue;
@@ -774,7 +779,7 @@ impl State {
                 let (s, c) = sin_cos(unit(h) * std::f32::consts::TAU);
                 let d = sqrt(unit(h ^ 3)) * next[2] * 0.55;
                 r.goal = [next[0] + s * d, next[1] + c * d];
-            } else if late || r.skill == 3 {
+            } else if late || r.skill == 3 && !early {
                 // Push the nearest opponent.
                 let mut best = f32::MAX;
                 let mut at = r.goal;
@@ -847,15 +852,17 @@ impl State {
             }
             // Rolled four times a second: a few percent a second at range,
             // much likelier face to face.
-            let notice = 2 + 2 * u32::from(r.skill) + if best < 15. * 15. { 14 } else { 0 };
+            let notice = 2 + 2 * u32::from(r.skill) + if best < 15. * 15. { 10 } else { 0 };
             found.filter(|_| h % 1000 < notice)
         });
         let Some(j) = target else {
             let me = &mut self.royale.rivals[i];
             me.foe = 0;
             // Out of a fight, a crew patches up with what it carries.
-            if me.busy == 0 && me.hp < RIVAL_HEALTH {
-                me.hp = (me.hp + 1).min(RIVAL_HEALTH);
+            if me.busy == 0 && me.hp < 60 && me.heals > 0 && me.slot == 0 {
+                me.heals -= 1;
+                me.hp = (me.hp + 40).min(RIVAL_HEALTH);
+                me.busy = 60;
             }
             return;
         };
@@ -880,7 +887,7 @@ impl State {
             return;
         }
         let dps = remote_dps(r.gun, r.rarity, r.skill);
-        let amount = (dps * 0.25 * 0.6) as u32;
+        let amount = (dps * 0.25 * 0.5) as u32;
         self.hurt_rival(j, amount.max(1), i as u8, r.gun);
     }
 
@@ -977,6 +984,38 @@ impl State {
                 o.x = b.x;
                 o.y = b.y;
                 o.z = b.z;
+                // A badly hurt crew with something to heal with breaks
+                // contact, runs, and patches up once out of sight.
+                if o.fleeing > 0 {
+                    o.fleeing -= 1;
+                    if o.fleeing == 0 {
+                        if o.heals > 0 {
+                            o.heals -= 1;
+                            o.hp = (o.hp + 40).min(RIVAL_HEALTH);
+                        }
+                        let total = o.hp + o.armor;
+                        self.horde.bots[k].hp = total;
+                    } else if self.horde.bots[k].alert > 0 && o.fleeing < 200 {
+                        // Cornered: shot while running, so turn and fight.
+                        o.fleeing = 0;
+                    }
+                } else if self.horde.bots[k].alert > 0
+                    && o.heals > 0
+                    && o.hp < 35
+                    && hash(o.seed ^ self.royale.clock) % 100 < 2
+                {
+                    o.fleeing = 240;
+                    let (dx, dy) = (o.x - px, o.y - py);
+                    let away = sqrt(dx * dx + dy * dy).max(0.1);
+                    let mut g = [o.x + dx / away * 30., o.y + dy / away * 30.];
+                    if !inside_map(g[0], g[1], 4.) {
+                        g = [o.x - dy / away * 30., o.y + dx / away * 30.];
+                    }
+                    o.goal = g;
+                    self.horde.bots[k].alert = 0;
+                }
+                let o = &mut self.royale.rivals[i];
+                let fleeing = o.fleeing > 0;
                 let (goal, gun, skill, seed) = (o.goal, o.gun, o.skill, o.seed);
                 let eye = self.body_eye();
                 let clock = self.royale.clock;
@@ -987,10 +1026,10 @@ impl State {
                 // Noticing is a roll, so a quiet player can slip past.
                 let sight = if gun == 6 { 8. } else { reach(gun) * 1.5 + 10. };
                 let notice = hash(seed ^ clock) % 100 < 20 + 15 * u32::from(skill);
-                if (clock_tick(clock, i) && d < sight && notice)
+                if (clock_tick(clock, i) && d < sight && notice && !fleeing)
                     && self.health > 0
                     && world::clear(bot.center(), eye)
-                    || shot && d < 55.
+                    || shot && d < 55. && !fleeing
                 {
                     bot.alert = bot.alert.max(240);
                 }
@@ -1268,7 +1307,7 @@ fn equip_rival(r: &mut Rival, l: Loot) {
             r.armor_level = l.value;
             r.armor = ARMOR[l.value as usize];
         }
-        ITEM_KIT | ITEM_CELL => r.hp = (r.hp + 40).min(RIVAL_HEALTH),
+        ITEM_KIT | ITEM_CELL => r.heals = (r.heals + 1).min(3),
         _ => {}
     }
 }

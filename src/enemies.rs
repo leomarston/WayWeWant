@@ -1147,7 +1147,8 @@ impl Bot {
             let radius = sqrt((attack.reach * attack.reach - rise * rise).max(0.))
                 * if self.kind == 14 { 0.48 } else { 0.62 };
             let lateral = if attack.reach > 4. {
-                0.56 * sin(phase)
+                // Crews strafe harder than the machines they ride.
+                (if self.role == ROLE_RIVAL { 0.9 } else { 0.56 }) * sin(phase)
             } else {
                 0.
             };
