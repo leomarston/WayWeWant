@@ -6,7 +6,11 @@ impl Hud<'_> {
         let y = self.h * 0.5 - 352.;
         self.title(
             y,
-            "RUN PAUSED",
+            if s.royale.on {
+                "MATCH PAUSED"
+            } else {
+                "RUN PAUSED"
+            },
             "SETTINGS",
             "W / S   SELECT      A / D   CHANGE      R   DEFAULTS",
             GOLD,

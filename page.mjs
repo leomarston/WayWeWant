@@ -1,11 +1,11 @@
 export default {
   name: 'rogue-shooter-exact',
   package: 'rogue-shooter-exact',
-  title: 'OVERSLOP — Endless Arena',
+  title: 'LAST BASIN — Battle Royale',
   tier: 'whole',
   devices: true,
   html: 'web/index.html',
-  files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg', 'web/quality.mjs'],
+  files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/quality.mjs'],
   seed: 1,
   shaders: 'Ink contours, cel-shaded terrain, animated combatants and first-person effects',
   // Exact checks the precise list of sidecar names still held by each compiler.

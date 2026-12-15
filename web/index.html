@@ -7,32 +7,25 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" href="/web/icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/web/apple-touch-icon.png" sizes="180x180">
-<title>OVERSLOP — Endless Arena</title>
-<meta name="description" content="Swing across the basin, build a loadout and face the Hollow King in OVERSLOP, an open-world first-person roguelike.">
-<link rel="canonical" href="https://overslop.nathanschroeder.dev/">
+<title>LAST BASIN — Battle Royale</title>
+<meta name="description" content="Thirty drop into the basin from the carrier. Loot the districts, outlast the closing ring and be the last one standing.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="OVERSLOP">
-<meta property="og:title" content="OVERSLOP — Endless Arena">
-<meta property="og:description" content="Swing across the basin, build a loadout and face the Hollow King in this open-world first-person roguelike.">
-<meta property="og:url" content="https://overslop.nathanschroeder.dev/">
-<meta property="og:image" content="https://overslop.nathanschroeder.dev/web/overslop.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="OVERSLOP — The gold-masked Hollow King raises his fist above a violet vortex">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="OVERSLOP — Endless Arena">
-<meta name="twitter:description" content="Swing across the basin, build a loadout and face the Hollow King.">
-<meta name="twitter:image" content="https://overslop.nathanschroeder.dev/web/overslop.jpg">
-<meta name="twitter:image:alt" content="OVERSLOP — The gold-masked Hollow King raises his fist above a violet vortex">
+<meta property="og:site_name" content="LAST BASIN">
+<meta property="og:title" content="LAST BASIN — Battle Royale">
+<meta property="og:description" content="Thirty drop into the basin. One walks out.">
 <style>
   :root {
-    --gold: #ffca2a;
-    --ink: #101822;
-    --paper: #fff8dd;
-    --face: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
+    --gold: #38c9c0;
+    --accent: #38c9c0;
+    --warn: #f0644f;
+    --ink: #0d1015;
+    --panel: #0d1015d9;
+    --paper: #eef0f2;
+    --muted: #8c959f;
+    --line: #ffffff1f;
+    --face: "Barlow Condensed", "Bahnschrift SemiCondensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
     color-scheme: dark;
-    font: 650 15px/1.3 system-ui, sans-serif;
+    font: 500 15px/1.35 var(--face);
     background: var(--ink);
     color: var(--paper);
   }
@@ -50,115 +43,138 @@
     background: transparent;
     touch-action: none;
   }
-  button:focus-visible { outline: 3px solid #84f9ff; outline-offset: 4px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   #menu {
-    background: linear-gradient(#06102047, transparent 38% 55%, #060d19aa);
-    text-align: center;
+    background:
+      linear-gradient(90deg, #07090ccc 0, #07090c80 34%, transparent 62%),
+      linear-gradient(transparent 55%, #07090cb3);
     cursor: pointer;
   }
   #masthead {
     position: absolute;
-    top: max(10%, env(safe-area-inset-top));
-    left: 50%;
-    width: min(49vw, 69vh, 600px);
-    transform: translateX(-50%) rotate(-3deg);
+    top: max(7vh, env(safe-area-inset-top));
+    left: max(6vw, env(safe-area-inset-left));
     pointer-events: none;
+    text-align: left;
   }
-  #logo { width: 100%; display: block; overflow: visible; }
+  #logo { display: block; width: min(44vw, 64vh, 560px); height: auto; overflow: visible; }
   #chapter {
-    display: inline-block;
-    margin-top: -.5em;
-    padding: .24em .7em .24em 1em;
-    background: var(--ink);
-    color: var(--paper);
-    font: 900 clamp(10px, 1.05vw, 16px)/1 system-ui;
-    letter-spacing: .29em;
-    transform: skew(-12deg);
-    box-shadow: 3px 3px var(--gold);
+    display: flex;
+    align-items: center;
+    gap: .9em;
+    margin-top: 1.1em;
+    color: var(--muted);
+    font: 600 clamp(11px, 1.05vw, 15px)/1 var(--face);
+    letter-spacing: .34em;
   }
+  #chapter::before { content: ""; width: 2.4em; height: 2px; background: var(--accent); }
   #start {
     position: absolute;
-    top: 71%;
-    left: 50%;
-    width: min(94vw, 720px);
-    transform: translate(-50%, -50%);
+    left: max(6vw, env(safe-area-inset-left));
+    bottom: max(8vh, env(safe-area-inset-bottom));
+    width: min(88vw, 420px);
+    text-align: left;
   }
+  #mode {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 2px 14px;
+    padding: 14px 18px 13px;
+    background: var(--panel);
+    border-left: 3px solid var(--accent);
+    backdrop-filter: blur(6px);
+  }
+  #mode small { grid-column: 1 / 3; color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: .22em; }
+  #mode strong { font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: .06em; line-height: 1.05; }
+  #mode span { color: var(--muted); font-size: 13px; letter-spacing: .08em; text-align: right; }
+  #mode span b { color: var(--paper); font-weight: 700; }
   .primary {
-    padding: .56em 1.2em .54em;
-    min-width: 9em;
-    color: var(--ink);
-    background: linear-gradient(172deg, #ffe764 38%, var(--gold) 39% 84%, #ee9429 85%);
-    font: 900 clamp(16px, min(2.1vw, 4vh), 27px)/1 var(--face);
-    letter-spacing: .045em;
-    text-transform: uppercase;
-    border: 3px solid var(--ink);
-    transform: skew(-12deg) rotate(-1.5deg);
-    box-shadow: 4px 5px 0 var(--ink);
-  }
-  .primary:not(:disabled):is(:hover,:focus-visible) { background: #fff2ad; }
-  .primary:active { translate: 2px 3px; box-shadow: 2px 2px 0 var(--ink); }
-  .primary:disabled { cursor: wait; }
-  .primary svg { width: 1em; height: .85em; margin-left: .4em; vertical-align: -.01em; }
-  #links {
     display: flex;
-    justify-content: center;
-    gap: 8px;
-    margin: clamp(12px, 2.3vh, 24px) auto 0;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 6px;
+    padding: .62em .9em .6em 1em;
+    color: #061012;
+    background: var(--accent);
+    font: 700 clamp(20px, min(2.3vw, 4.4vh), 30px)/1 var(--face);
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    transition: background .12s, letter-spacing .12s;
+  }
+  .primary:not(:disabled):is(:hover,:focus-visible) { background: #62ded6; letter-spacing: .2em; }
+  .primary:active { background: #2aa59e; }
+  .primary:disabled { cursor: wait; background: #2b4a48; color: #9fbab8; }
+  .primary svg { width: .9em; height: .75em; }
+  #links {
+    position: absolute;
+    top: max(7vh, env(safe-area-inset-top));
+    right: max(5vw, env(safe-area-inset-right));
+    display: flex;
+    gap: 2px;
   }
   #links button {
-    padding: 7px 12px;
+    padding: 9px 16px 8px;
     font-size: clamp(12px, 1vw, 15px);
-    background: #0c141fe6;
-    border-bottom: 2px solid var(--gold);
+    font-weight: 600;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    background: var(--panel);
+    border-bottom: 2px solid transparent;
   }
-  #links button:hover { color: var(--gold); }
-  #help span { padding-right: .8em; margin-right: .8em; border-right: 1px solid #fff7; }
-  #keyboard { padding: 8px 12px; color: var(--ink); background: var(--gold); }
-  #status { padding: 10px; background: var(--ink); color: var(--paper); margin: 12px auto 0; max-width: 38em; }
+  #links button:is(:hover, :focus-visible) { border-bottom-color: var(--accent); }
+  #help span { padding-right: .9em; margin-right: .9em; border-right: 1px solid var(--line); color: var(--muted); letter-spacing: .08em; text-transform: none; }
+  #keyboard { margin-top: 8px; padding: 8px 12px; color: var(--ink); background: var(--paper); font-weight: 600; }
+  #status { padding: 10px 14px; background: var(--panel); border-left: 3px solid var(--warn); margin: 8px 0 0; }
   #preferences, #guide {
     position: absolute;
     top: 50%; left: 50%;
-    width: min(95vw, 820px);
+    width: min(95vw, 860px);
     max-height: 95%;
     overflow-y: auto;
     touch-action: pan-y;
     transform: translate(-50%, -50%);
-    padding: clamp(12px, 3vh, 28px);
-    border: 3px solid #090f16;
-    background: #101822f7;
-    box-shadow: 5px 5px var(--gold);
+    padding: clamp(14px, 3vh, 30px) clamp(16px, 3vw, 34px);
+    background: #0d1015f5;
+    border-top: 3px solid var(--accent);
+    box-shadow: 0 24px 60px #0009;
     cursor: default;
+    text-align: left;
   }
-  #guide h2 { margin: 0; font: italic 900 clamp(20px, 4vh, 30px)/1 var(--face); text-transform: uppercase; }
-  #guide > p { margin: 1vh 0; color: var(--gold); font-size: clamp(12px, 1.3vw, 16px); }
-  .bindings { display: grid; grid-template-columns: repeat(3,1fr); gap: 2vw; margin: 2.5vh 0; }
-  dl { margin: 0; text-align: left; font-size: clamp(12px, 1.35vw, 16px); }
-  dt { color: var(--gold); text-transform: uppercase; font-weight: 900; letter-spacing: .08em; }
-  dd { margin: 0; padding: clamp(3px, .85vh, 10px) 0; border-bottom: 1px solid #ffffff26; }
-  kbd { float: right; font: inherit; color: #89efff; }
-  #guide .primary { font-size: clamp(14px, 2vh, 18px); }
+  #guide h2 { margin: 0; font: 700 clamp(22px, 4vh, 32px)/1 var(--face); letter-spacing: .12em; text-transform: uppercase; }
+  #guide > p { margin: 1.2vh 0; color: #c9ced4; font-size: clamp(13px, 1.3vw, 16px); max-width: 52em; }
+  #guide > p b { color: var(--paper); }
+  .bindings { display: grid; grid-template-columns: repeat(3,1fr); gap: 2.4vw; margin: 2.5vh 0; }
+  dl { margin: 0; text-align: left; font-size: clamp(13px, 1.3vw, 16px); }
+  dt { color: var(--accent); text-transform: uppercase; font-weight: 700; letter-spacing: .22em; font-size: .82em; padding-bottom: 4px; }
+  dd { margin: 0; padding: clamp(4px, .8vh, 9px) 0; border-bottom: 1px solid var(--line); }
+  kbd { float: right; font: 600 .9em/1.2 var(--face); color: var(--paper); padding: 1px 6px; border: 1px solid #ffffff40; border-radius: 3px; }
+  #guide .primary { width: auto; min-width: 8em; font-size: clamp(15px, 2vh, 19px); justify-content: center; }
   @media (max-width: 640px) and (orientation:portrait) {
-    #masthead { width: 86vw; top: 18%; }
+    #masthead { left: 6vw; top: 10%; }
+    #logo { width: 86vw; }
+    #links { top: auto; bottom: calc(8vh + 150px); left: 6vw; right: auto; }
     #help span { display: none; }
     .bindings { grid-template-columns: 1fr 1fr; gap: 12px; }
     .bindings dl:last-child { grid-column: span 2; }
   }
   @media (max-height: 430px) {
-    #masthead { top: 7%; }
-    #start { top: 69%; }
+    #masthead { top: 5%; }
+    #logo { width: min(40vw, 300px); }
+    #start { bottom: 5%; }
+    #mode { padding: 8px 12px; }
     #guide { padding: 9px 14px 12px; }
     dd { padding: 2px 0; }
-    #chapter { font-size: 9px; }
-    #status { font-size: 13px; padding: 6px; margin-top: 8px; }
+    #chapter { font-size: 9px; margin-top: .6em; }
+    #status { font-size: 13px; padding: 6px; }
     #help { padding: 4px 8px; }
     dl { font-size: 11px; }
   }
   @media (max-height: 300px) {
     #menu:has(#status:not([hidden])) #masthead { display: none; }
-    #start:has(#status:not([hidden])) {
-      top: 50%; max-height: 100%; overflow-y: auto; touch-action: pan-y; padding-block: 7px;
-    }
-    #links { margin-top: 8px; }
+    #start:has(#status:not([hidden])) { max-height: 100%; overflow-y: auto; touch-action: pan-y; }
+    #mode { display: none; }
     #help span { display: none; }
     #keyboard { font-size: 12px; padding-inline: 6px; }
   }
@@ -167,9 +183,9 @@
     width: min(720px, 94vw);
     scroll-padding-bottom: 5.5rem;
     padding: 0;
-    background: linear-gradient(116deg, #17283bfa, #08121ffb);
-    border-top: 5px solid var(--gold);
-    box-shadow: 5px 6px #060a14;
+    background: #0d1015f7;
+    border-top: 3px solid var(--accent);
+    box-shadow: 0 24px 60px #0009;
     touch-action: pan-y;
   }
   #preferences header, #preferences footer {
@@ -180,8 +196,8 @@
     padding: 17px 5%;
   }
   #preferences h2, #preferences h3 { margin: 0; text-transform: uppercase; }
-  #preferences h2 { font: italic 900 clamp(26px,5vmin,38px)/1 var(--face); letter-spacing: .02em; }
-  #preferences h3 { font-size: 12px; letter-spacing: .16em; color: var(--gold); }
+  #preferences h2 { font: 700 clamp(24px,4.6vmin,34px)/1 var(--face); letter-spacing: .12em; }
+  #preferences h3 { font-size: 12px; letter-spacing: .26em; color: var(--accent); }
   #preferences #renderSize { float: right; letter-spacing: .06em; }
   #preferences .block { padding: 4px 5% 14px; }
   #preferences label {
@@ -191,7 +207,7 @@
     font-size: clamp(12px, 2.6vmin, 16px);
   }
   #preferences input, #preferences select {
-    accent-color: #55efff; cursor: pointer; min-width: 0; margin: 0;
+    accent-color: var(--accent); cursor: pointer; min-width: 0; margin: 0;
   }
   #preferences select {
     grid-column: 2 / 4; color: var(--paper); font: inherit; border: 1px solid #49617c;
@@ -199,9 +215,9 @@
   }
   #preferences input[type=range] { width: 100%; touch-action: pan-y; }
   #preferences input[type=checkbox] { justify-self: end; grid-column: 3; width: 22px; height: 22px; }
-  #preferences output { color: #74f4ff; font-variant-numeric: tabular-nums; text-align: right; }
+  #preferences output { color: var(--paper); font-variant-numeric: tabular-nums; text-align: right; }
   #preferences footer { background: #040b14b3; position: sticky; bottom: 0; }
-  #preferences .primary { font-size: 17px; min-width: 6em; }
+  #preferences .primary { width: auto; margin: 0; font-size: 17px; min-width: 6em; justify-content: center; }
   #preferences button:not(.primary) { padding: 8px; color: var(--paper); }
   #preferences button:not(.primary):hover { color: var(--gold); }
   #preferences :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -296,7 +312,7 @@
 </style>
 </head>
 <body>
-<canvas tabindex="-1" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<canvas tabindex="-1" aria-label="LAST BASIN. Move with WASD and aim with the mouse. Escape pauses."></canvas>
 <div id="touch" hidden>
   <div id="stick" aria-hidden="true"><i></i></div>
   <div id="actions">
@@ -321,46 +337,30 @@
 </div>
 <div id="menu">
   <header id="masthead">
-    <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
-      <defs>
-        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
-          <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
-          <stop offset=".4" stop-color="#ffbf1b"/><stop offset="1" stop-color="#ff7d19"/>
-        </linearGradient>
-        <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
-          <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
-        </pattern>
-        <path id="o" d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
-        <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
-        <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
-        <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
-        <g id="word" transform="translate(48 9) skewX(-13)">
-          <use href="#o"/><use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
-          <path d="M179 10L189 0H211L220 9V18H205V15L203 13H196L194 15V21L212 27 220 34V50L210 60H188L179 51V41H194V45L196 47H203L205 45V39L187 33 179 26Z"/>
-          <path d="M225 0H240V47H261L258 60H225Z"/>
-          <use href="#o" x="265"/>
-          <path d="M313 0H344L354 10V31L344 41H328V60H313ZM328 13V28H336L339 25V16L336 13Z"/>
-        </g>
-      </defs>
-      <path fill="#11151d" d="M9 15L99 7 75 63 3 64 56 52 0 44 60 32Z"/>
-      <path fill="#ffb918" d="M15 21L60 19 55 27ZM3 43L54 39 48 47ZM13 60L57 52 47 60Z"/>
-      <g stroke="#10151e" stroke-linejoin="round">
-        <use href="#word" transform="translate(0 7)" stroke-width="11"/>
-        <use href="#word" stroke-width="10"/>
+    <svg id="logo" viewBox="0 0 312 60" role="img" aria-label="LAST BASIN">
+      <g fill="none" stroke="#eef0f2" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="8">
+        <path d="M4 0V56H28"/>
+        <path d="M40 60V10L46 4H58L64 10V60M40 34H64"/>
+        <path d="M98 4H82L76 10V26L82 30H92L98 36V50L92 56H74"/>
+        <path d="M108 4H136M122 4V60"/>
+        <path d="M162 60V4H176L182 10V24L178 30L182 36V50L176 56H162M162 30H178"/>
+        <path d="M198 60V10L204 4H216L222 10V60M198 34H222"/>
+        <path d="M256 4H240L234 10V26L240 30H250L256 36V50L250 56H232"/>
       </g>
-      <use href="#word" fill="url(#paint)"/>
-      <use href="#word" fill="url(#dots)" opacity=".26"/>
+      <path d="M282 0H291L302 38V0H310V60H301L290 22V60H282Z" fill="#eef0f2"/>
+      <path d="M266 0H274V60H266Z" fill="#38c9c0"/>
     </svg>
-    <div id="chapter">ENDLESS ARENA</div>
+    <div id="chapter">BATTLE ROYALE</div>
   </header>
+  <nav id="links">
+    <button id="help" aria-controls="guide"><span>WASD move &nbsp;·&nbsp; Mouse aim &amp; fire</span>Controls</button>
+    <button id="settings" aria-controls="preferences">Settings</button>
+  </nav>
   <main id="start">
+    <div id="mode"><small>SOLO · OFFLINE</small><strong>THE BASIN</strong><span><b>30</b> DROP IN</span></div>
     <button id="play" class="primary" disabled>
       <span>Loading</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
     </button>
-    <div id="links">
-      <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
-      <button id="settings" aria-controls="preferences">Settings</button>
-    </div>
     <p id="status" role="status" hidden></p>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
@@ -397,10 +397,9 @@
   </section>
   <section id="guide" tabindex="-1" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
-    <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
-    <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
-    <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
-    <p>Grapple from the first jump. Aim within 88 m and hold to swing. A cyan diamond marks a nearby edge the hook can catch. A miss reels back in.</p>
+    <p><b>Drop.</b> Ride the carrier across the basin and press Space to jump. Steer the fall, then the canopy opens near the ground. Land where the loot is worth the fight.</p>
+    <p><b>Loot.</b> Weapons, ammo, armour plates, kits and cells lie in the streets and yards. The colour of each beacon shows its rarity. Armour soaks damage before health.</p>
+    <p><b>Survive.</b> The ring closes in stages and burns anyone outside it. Watch the map. Twenty-nine rivals want the same win, and they fight, heal and fall back like players do. The small basin creatures are harmless.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
       <p>Push into a wall and hold Jump to climb. Keep holding to mantle a low roof. Hold Slide before landing to slide on impact. Hold Hook to swing. Release to coast or jump to launch.</p>
@@ -413,34 +412,27 @@
         <dd><kbd>WASD</kbd>Move</dd>
         <dd><kbd>Shift</kbd>Sprint</dd>
         <dd><kbd>V</kbd>Tactical sprint</dd>
-        <dd><kbd>Space</kbd>Jump / mantle</dd>
+        <dd><kbd>Space</kbd>Jump / leave carrier</dd>
         <dd><kbd>Hold W + Space</kbd>Climb a wall</dd>
-        <dd><kbd>Hold C</kbd>Slide on landing</dd>
+        <dd><kbd>Hold C</kbd>Slide</dd>
         <dd><kbd>Q</kbd>Dodge</dd>
       </dl>
       <dl>
         <dt>Combat</dt>
         <dd><kbd>Mouse / ↑↓←→</kbd>Aim</dd>
         <dd><kbd>Left click / J</kbd>Fire</dd>
-        <dd><kbd>Right click / Y</kbd>Punch</dd>
+        <dd><kbd>Right click / Y</kbd>Melee</dd>
         <dd><kbd id="hookLabel">Hold E / K</kbd>Grapple</dd>
         <dd><kbd>R</kbd>Reload</dd>
         <dd><kbd>X</kbd>Swap weapon</dd>
-        <dd><kbd>T</kbd>Cast power</dd>
-        <dd><kbd>F / G</kbd>Inspect / gloves</dd>
       </dl>
       <dl>
-        <dt>Build &amp; run</dt>
-        <dd><kbd>B</kbd>Build / resume</dd>
-        <dd><kbd>Q / E</kbd>Change tab</dd>
-        <dd><kbd>1–9</kbd>Mods</dd>
-        <dd><kbd>F / G</kbd>Repair / shield</dd>
-        <dd><kbd>1–8</kbd>Arsenal</dd>
-        <dd><kbd>1–3</kbd>Powers</dd>
-        <dd><kbd>R</kbd>Reroll mods</dd>
-        <dd><kbd>M</kbd>Open / close map</dd>
+        <dt>Match</dt>
+        <dd><kbd>F</kbd>Pick up</dd>
+        <dd><kbd>G</kbd>Use kit or cell</dd>
+        <dd><kbd>M</kbd>Map</dd>
         <dd><kbd>Esc / P</kbd>Pause</dd>
-        <dd><kbd>Enter</kbd>Retry on defeat</dd>
+        <dd><kbd>Enter</kbd>New match</dd>
       </dl>
     </div>
     <button id="back" class="primary">Back</button>
@@ -640,7 +632,7 @@ function error(reason) {
   notice.hidden = false;
   notice.textContent = navigator.gpu
     ? 'The game could not start. Reload this page or try another browser with hardware acceleration.'
-    : 'OVERSLOP needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
+    : 'LAST BASIN needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
 }
 
 const prefKey = 'overslop.preferences';
@@ -704,7 +696,7 @@ for (const key of sliders) field(key).oninput = labels;
 $('#adaptive').onchange = labels;
 function settings(visible) {
   $('#preferences').hidden = !visible;
-  $('#start').hidden = $('#masthead').hidden = visible;
+  $('#start').hidden = $('#masthead').hidden = $('#links').hidden = visible;
   if (visible) {
     populate(config);
     $('#preferences').scrollTop = 0;
@@ -739,7 +731,7 @@ $('#apply').onclick = () => {
 };
 function guide(visible) {
   $('#guide').hidden = !visible;
-  $('#start').hidden = $('#masthead').hidden = visible;
+  $('#start').hidden = $('#masthead').hidden = $('#links').hidden = visible;
   if (visible) $('#guide').scrollTop = 0;
   (visible ? $('#guide') : $('#help')).focus({ preventScroll: true });
 }
@@ -755,7 +747,7 @@ function pause(reason) {
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   menu.hidden = false;
-  $('#chapter').textContent = started ? 'RUN PAUSED' : 'ENDLESS ARENA';
+  $('#chapter').textContent = started ? 'MATCH PAUSED' : 'BATTLE ROYALE';
   label(started ? 'Resume' : 'Play');
   notice.hidden = !reason;
   if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';

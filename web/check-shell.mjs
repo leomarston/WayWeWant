@@ -12,23 +12,17 @@ assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dist/index.html');
-assert.equal(page.title, 'OVERSLOP — Endless Arena');
+assert.equal(page.title, 'LAST BASIN — Battle Royale');
 assert.ok(html.includes(`<title>${page.title}</title>`));
-assert.match(html, /<svg id="logo"[^>]+aria-label="OVERSLOP"/);
-assert.match(html, /<canvas[^>]+aria-label="OVERSLOP\./);
+assert.match(html, /<svg id="logo"[^>]+aria-label="LAST BASIN"/);
+assert.match(html, /<canvas[^>]+aria-label="LAST BASIN\./);
 assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
 assert.match(html, /data-key="KeyB">Build</);
 assert.match(html, /data-key="KeyT">Power</);
 // Social crawlers read the original head without executing the game.
-const site = 'https://overslop.nathanschroeder.dev/';
 const social = tag => html.match(new RegExp(`(?:name|property)="${tag}" content="([^"]+)"`))?.[1];
-assert.equal(social('og:url'), site);
 assert.equal(social('og:title'), page.title);
-assert.equal(social('og:image'), site + 'web/overslop.jpg');
-assert.equal(social('twitter:image'), social('og:image'));
-assert.equal(social('twitter:card'), 'summary_large_image');
-assert.deepEqual([social('og:image:width'), social('og:image:height')], ['1200', '630']);
-for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg']) {
+for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png']) {
   assert.ok(page.files.includes(path) && html.includes('/' + path));
   assert.deepEqual(readFileSync(new URL('dist/' + path, import.meta.url)), readFileSync(new URL('../' + path, import.meta.url)));
 }

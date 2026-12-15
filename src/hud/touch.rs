@@ -20,7 +20,7 @@ pub(crate) fn compose(
         h: 900.,
     };
     if opening {
-        h.start_screen();
+        h.start_screen(s);
         return;
     }
     if s.health == 0 {
@@ -101,7 +101,7 @@ impl Hud<'_> {
         self.fit(x, y - sz * 0.5, sz, tab.w - 36., INK, name);
     }
 
-    fn start_screen(&mut self) {
+    fn start_screen(&mut self, s: &State) {
         let x = self.w * 0.5;
         self.shape([0., 0., self.w, self.h], INK, 0.17, 0, 0.);
         let wide = (self.w * 0.66).min(1090.);
@@ -114,7 +114,12 @@ impl Hud<'_> {
         );
         let baseline = 101. + wide * 224. / 1024.;
         self.slab(x - 173., baseline, 346., 51., INK);
-        self.centered(x, baseline + 9., 32., WHITE, "ENDLESS ARENA");
+        let chapter = if s.royale.on {
+            "BATTLE ROYALE"
+        } else {
+            "ENDLESS ARENA"
+        };
+        self.centered(x, baseline + 9., 32., WHITE, chapter);
         for dir in [-1., 1.] {
             self.shape([x + dir * 202. - 23., baseline, 46., 51.], GOLD, 1., 9, 0.);
         }
