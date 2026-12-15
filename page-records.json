@@ -1,0 +1,112 @@
+{
+  "rogue-shooter-exact-stable": {
+    "total": 3110358,
+    "grow": [
+      {
+        "bytes": 243489,
+        "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
+      },
+      {
+        "bytes": 604677,
+        "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
+      },
+      {
+        "bytes": 15108,
+        "for": "OVERSLOP logo, settings migration and the change in WebAssembly compression from the renamed HUD and sound cue."
+      },
+      {
+        "bytes": 221457,
+        "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
+      },
+      {
+        "bytes": 22362,
+        "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
+      },
+      {
+        "bytes": 682337,
+        "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
+      },
+      {
+        "bytes": 821623,
+        "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
+      },
+      {
+        "bytes": 28371,
+        "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
+      },
+      {
+        "bytes": 32144,
+        "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
+      }
+    ],
+    "tierAllowance": {
+      "bytes": 5505024,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
+    }
+  },
+  "rogue-shooter-exact-nightly": {
+    "total": 2553783,
+    "grow": [
+      {
+        "bytes": 1214,
+        "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."
+      },
+      {
+        "bytes": 3891,
+        "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."
+      },
+      {
+        "bytes": 292851,
+        "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
+      },
+      {
+        "bytes": 5663,
+        "for": "Terrain-aware enemy poses, winch cables, wave arrival effects and pursuit across raised routes."
+      },
+      {
+        "bytes": 211758,
+        "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
+      },
+      {
+        "bytes": 6552,
+        "for": "Keep angled HUD panels, stripes and meter segments aligned at every width."
+      },
+      {
+        "bytes": 246079,
+        "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
+      },
+      {
+        "bytes": 607904,
+        "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
+      },
+      {
+        "bytes": 222205,
+        "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
+      },
+      {
+        "bytes": 30157,
+        "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
+      },
+      {
+        "bytes": 689876,
+        "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
+      },
+      {
+        "bytes": 804030,
+        "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
+      },
+      {
+        "bytes": 29454,
+        "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
+      },
+      {
+        "bytes": 28789,
+        "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
+      }
+    ],
+    "tierAllowance": {
+      "bytes": 5458944,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
+    }
+  }
+}

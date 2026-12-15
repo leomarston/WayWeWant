@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101822">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" href="/web/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/web/apple-touch-icon.png" sizes="180x180">
+<title>OVERSLOP — Endless Arena</title>
+<meta name="description" content="Swing across the basin, build a loadout and face the Hollow King in OVERSLOP, an open-world first-person roguelike.">
+<link rel="canonical" href="https://overslop.nathanschroeder.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OVERSLOP">
+<meta property="og:title" content="OVERSLOP — Endless Arena">
+<meta property="og:description" content="Swing across the basin, build a loadout and face the Hollow King in this open-world first-person roguelike.">
+<meta property="og:url" content="https://overslop.nathanschroeder.dev/">
+<meta property="og:image" content="https://overslop.nathanschroeder.dev/web/overslop.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OVERSLOP — The gold-masked Hollow King raises his fist above a violet vortex">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OVERSLOP — Endless Arena">
+<meta name="twitter:description" content="Swing across the basin, build a loadout and face the Hollow King.">
+<meta name="twitter:image" content="https://overslop.nathanschroeder.dev/web/overslop.jpg">
+<meta name="twitter:image:alt" content="OVERSLOP — The gold-masked Hollow King raises his fist above a violet vortex">
+<style>
+  :root {
+    --gold: #ffca2a;
+    --ink: #101822;
+    --paper: #fff8dd;
+    --face: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
+    color-scheme: dark;
+    font: 650 15px/1.3 system-ui, sans-serif;
+    background: var(--ink);
+    color: var(--paper);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body, canvas, #menu { position: fixed; inset: 0; width: 100%; height: 100%; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; outline: none; touch-action: none; }
+  button {
+    color: inherit;
+    font: inherit;
+    border: 0;
+    cursor: pointer;
+    background: transparent;
+    touch-action: none;
+  }
+  button:focus-visible { outline: 3px solid #84f9ff; outline-offset: 4px; }
+  #menu {
+    background: linear-gradient(#06102047, transparent 38% 55%, #060d19aa);
+    text-align: center;
+    cursor: pointer;
+  }
+  #masthead {
+    position: absolute;
+    top: max(10%, env(safe-area-inset-top));
+    left: 50%;
+    width: min(49vw, 69vh, 600px);
+    transform: translateX(-50%) rotate(-3deg);
+    pointer-events: none;
+  }
+  #logo { width: 100%; display: block; overflow: visible; }
+  #chapter {
+    display: inline-block;
+    margin-top: -.5em;
+    padding: .24em .7em .24em 1em;
+    background: var(--ink);
+    color: var(--paper);
+    font: 900 clamp(10px, 1.05vw, 16px)/1 system-ui;
+    letter-spacing: .29em;
+    transform: skew(-12deg);
+    box-shadow: 3px 3px var(--gold);
+  }
+  #start {
+    position: absolute;
+    top: 71%;
+    left: 50%;
+    width: min(94vw, 720px);
+    transform: translate(-50%, -50%);
+  }
+  .primary {
+    padding: .56em 1.2em .54em;
+    min-width: 9em;
+    color: var(--ink);
+    background: linear-gradient(172deg, #ffe764 38%, var(--gold) 39% 84%, #ee9429 85%);
+    font: 900 clamp(16px, min(2.1vw, 4vh), 27px)/1 var(--face);
+    letter-spacing: .045em;
+    text-transform: uppercase;
+    border: 3px solid var(--ink);
+    transform: skew(-12deg) rotate(-1.5deg);
+    box-shadow: 4px 5px 0 var(--ink);
+  }
+  .primary:not(:disabled):is(:hover,:focus-visible) { background: #fff2ad; }
+  .primary:active { translate: 2px 3px; box-shadow: 2px 2px 0 var(--ink); }
+  .primary:disabled { cursor: wait; }
+  .primary svg { width: 1em; height: .85em; margin-left: .4em; vertical-align: -.01em; }
+  #links {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: clamp(12px, 2.3vh, 24px) auto 0;
+  }
+  #links button {
+    padding: 7px 12px;
+    font-size: clamp(12px, 1vw, 15px);
+    background: #0c141fe6;
+    border-bottom: 2px solid var(--gold);
+  }
+  #links button:hover { color: var(--gold); }
+  #help span { padding-right: .8em; margin-right: .8em; border-right: 1px solid #fff7; }
+  #keyboard { padding: 8px 12px; color: var(--ink); background: var(--gold); }
+  #status { padding: 10px; background: var(--ink); color: var(--paper); margin: 12px auto 0; max-width: 38em; }
+  #preferences, #guide {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: min(95vw, 820px);
+    max-height: 95%;
+    overflow-y: auto;
+    touch-action: pan-y;
+    transform: translate(-50%, -50%);
+    padding: clamp(12px, 3vh, 28px);
+    border: 3px solid #090f16;
+    background: #101822f7;
+    box-shadow: 5px 5px var(--gold);
+    cursor: default;
+  }
+  #guide h2 { margin: 0; font: italic 900 clamp(20px, 4vh, 30px)/1 var(--face); text-transform: uppercase; }
+  #guide > p { margin: 1vh 0; color: var(--gold); font-size: clamp(12px, 1.3vw, 16px); }
+  .bindings { display: grid; grid-template-columns: repeat(3,1fr); gap: 2vw; margin: 2.5vh 0; }
+  dl { margin: 0; text-align: left; font-size: clamp(12px, 1.35vw, 16px); }
+  dt { color: var(--gold); text-transform: uppercase; font-weight: 900; letter-spacing: .08em; }
+  dd { margin: 0; padding: clamp(3px, .85vh, 10px) 0; border-bottom: 1px solid #ffffff26; }
+  kbd { float: right; font: inherit; color: #89efff; }
+  #guide .primary { font-size: clamp(14px, 2vh, 18px); }
+  @media (max-width: 640px) and (orientation:portrait) {
+    #masthead { width: 86vw; top: 18%; }
+    #help span { display: none; }
+    .bindings { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .bindings dl:last-child { grid-column: span 2; }
+  }
+  @media (max-height: 430px) {
+    #masthead { top: 7%; }
+    #start { top: 69%; }
+    #guide { padding: 9px 14px 12px; }
+    dd { padding: 2px 0; }
+    #chapter { font-size: 9px; }
+    #status { font-size: 13px; padding: 6px; margin-top: 8px; }
+    #help { padding: 4px 8px; }
+    dl { font-size: 11px; }
+  }
+  @media (max-height: 300px) {
+    #menu:has(#status:not([hidden])) #masthead { display: none; }
+    #start:has(#status:not([hidden])) {
+      top: 50%; max-height: 100%; overflow-y: auto; touch-action: pan-y; padding-block: 7px;
+    }
+    #links { margin-top: 8px; }
+    #help span { display: none; }
+    #keyboard { font-size: 12px; padding-inline: 6px; }
+  }
+  #preferences {
+    text-align: left;
+    width: min(720px, 94vw);
+    scroll-padding-bottom: 5.5rem;
+    padding: 0;
+    background: linear-gradient(116deg, #17283bfa, #08121ffb);
+    border-top: 5px solid var(--gold);
+    box-shadow: 5px 6px #060a14;
+    touch-action: pan-y;
+  }
+  #preferences header, #preferences footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 17px 5%;
+  }
+  #preferences h2, #preferences h3 { margin: 0; text-transform: uppercase; }
+  #preferences h2 { font: italic 900 clamp(26px,5vmin,38px)/1 var(--face); letter-spacing: .02em; }
+  #preferences h3 { font-size: 12px; letter-spacing: .16em; color: var(--gold); }
+  #preferences #renderSize { float: right; letter-spacing: .06em; }
+  #preferences .block { padding: 4px 5% 14px; }
+  #preferences label {
+    display: grid; grid-template-columns: minmax(9em,1fr) minmax(90px,1fr) 4em;
+    align-items: center; gap: 10px; min-height: clamp(36px,5.25vh,50px);
+    border-bottom: 1px solid #ffffff23;
+    font-size: clamp(12px, 2.6vmin, 16px);
+  }
+  #preferences input, #preferences select {
+    accent-color: #55efff; cursor: pointer; min-width: 0; margin: 0;
+  }
+  #preferences select {
+    grid-column: 2 / 4; color: var(--paper); font: inherit; border: 1px solid #49617c;
+    background: var(--ink); padding: 4px 8px; height: 32px;
+  }
+  #preferences input[type=range] { width: 100%; touch-action: pan-y; }
+  #preferences input[type=checkbox] { justify-self: end; grid-column: 3; width: 22px; height: 22px; }
+  #preferences output { color: #74f4ff; font-variant-numeric: tabular-nums; text-align: right; }
+  #preferences footer { background: #040b14b3; position: sticky; bottom: 0; }
+  #preferences .primary { font-size: 17px; min-width: 6em; }
+  #preferences button:not(.primary) { padding: 8px; color: var(--paper); }
+  #preferences button:not(.primary):hover { color: var(--gold); }
+  #preferences :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  @media (max-height: 820px) {
+    #preferences header, #preferences footer { padding-block: 10px; }
+    #preferences .block { padding-block: 4px 8px; }
+    #preferences label { min-height: 36px; }
+  }
+  @media (max-width: 415px) {
+    #preferences label { grid-template-columns: 1.32fr 1fr 3.2em; gap: 6px; }
+    #preferences header, #preferences footer { padding: 12px 4%; }
+  }
+  #touch {
+    --size: clamp(41px, 11vmin, 61px);
+    position: fixed; inset: 0;
+    touch-action: none;
+  }
+  #touch button {
+    height: var(--size);
+    padding: 0;
+    background: #0c1723ae;
+    border: 2px solid #fff8ddd1;
+    border-radius: 50%;
+    box-shadow: 0 2px 0 #09121de0;
+    font: 900 clamp(10px, 2.5vmin, 13px)/1 var(--face);
+    text-transform: uppercase;
+  }
+  #touch .held { background: var(--gold); color: var(--ink); }
+  #stick {
+    position: absolute;
+    width: calc(var(--size) * 2.6);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #0c172361;
+    border: 2px solid #ffffffa6;
+    left: max(13%, calc(env(safe-area-inset-left) + var(--size) * 1.6));
+    top: 62%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #stick i {
+    display: block;
+    width: 40%; height: 40%;
+    margin: 30%;
+    border-radius: 50%;
+    background: #fff8ddba;
+    border: 2px solid var(--ink);
+  }
+  #stick[data-pace="sprint"] i { background: #76eef3; }
+  #stick[data-pace="boost"] i { background: var(--gold); }
+  #actions, #runKeys {
+    position: absolute;
+    display: grid;
+    grid-template-columns: repeat(4, var(--size));
+    gap: calc(var(--size) * .12);
+    bottom: 16%; right: max(2.5%, env(safe-area-inset-right));
+  }
+  #actions [data-key="KeyJ"] {
+    grid-column: 4;
+    grid-row: 2 / 4;
+    height: 100%;
+    color: var(--ink);
+    background: #ffcf36df;
+    border-color: var(--ink);
+    border-radius: 5em;
+    font-size: 1em;
+  }
+  #actions [data-key="KeyJ"].held { background: var(--paper); }
+  #actions [data-key="KeyK"], #actions [data-key="KeyT"] { border-color: #78fcff; }
+  #actions [data-key="KeyB"] { border-color: var(--gold); color: var(--gold); }
+  #actions [data-key="KeyB"].held { color: var(--ink); }
+  #runKeys {
+    left: 50%; right: auto;
+    bottom: max(1%, env(safe-area-inset-bottom));
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: var(--size);
+    transform: translateX(-50%);
+  }
+  #runKeys button { height: calc(var(--size) * .92); border-radius: 7px; }
+  #touchHelp { display: none; max-width: 38em; margin: 1em auto; text-align: left; }
+  @media (pointer: coarse) {
+    .bindings { display: none; }
+    #touchHelp { display: block; font-size: clamp(12px, 3.3vmin, 16px); }
+  }
+  @media (orientation: portrait) {
+    #actions { grid-template-columns: repeat(3, var(--size)); bottom: 19%; }
+    #actions [data-key="KeyJ"] { grid-column: 3; }
+    #runKeys { bottom: 11%; }
+    #stick { left: 21%; top: 70%; }
+  }
+</style>
+</head>
+<body>
+<canvas tabindex="-1" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<div id="touch" hidden>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <div id="actions">
+    <button data-key="KeyX">Swap</button>
+    <button data-key="KeyR">Load</button>
+    <button data-key="KeyT">Power</button>
+    <button data-key="KeyB">Build</button>
+    <button data-key="KeyY">Punch</button>
+    <button data-key="KeyF">Check</button>
+    <button data-key="KeyK">Hook</button>
+    <button data-key="KeyJ">Fire</button>
+    <button data-key="KeyC">Slide</button>
+    <button data-key="KeyQ">Dodge</button>
+    <button data-key="Space">Jump</button>
+  </div>
+  <div id="runKeys">
+    <button id="gear" data-key="KeyG">Gear</button>
+    <button id="touchPause" aria-label="Pause">Ⅱ</button>
+    <button id="survey" data-key="KeyM">Map</button>
+    <button id="retry" data-key="Enter" hidden>Retry</button>
+  </div>
+</div>
+<div id="menu">
+  <header id="masthead">
+    <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
+      <defs>
+        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
+          <stop offset=".4" stop-color="#ffbf1b"/><stop offset="1" stop-color="#ff7d19"/>
+        </linearGradient>
+        <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+          <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
+        </pattern>
+        <path id="o" d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
+        <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
+        <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
+        <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
+        <g id="word" transform="translate(48 9) skewX(-13)">
+          <use href="#o"/><use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
+          <path d="M179 10L189 0H211L220 9V18H205V15L203 13H196L194 15V21L212 27 220 34V50L210 60H188L179 51V41H194V45L196 47H203L205 45V39L187 33 179 26Z"/>
+          <path d="M225 0H240V47H261L258 60H225Z"/>
+          <use href="#o" x="265"/>
+          <path d="M313 0H344L354 10V31L344 41H328V60H313ZM328 13V28H336L339 25V16L336 13Z"/>
+        </g>
+      </defs>
+      <path fill="#11151d" d="M9 15L99 7 75 63 3 64 56 52 0 44 60 32Z"/>
+      <path fill="#ffb918" d="M15 21L60 19 55 27ZM3 43L54 39 48 47ZM13 60L57 52 47 60Z"/>
+      <g stroke="#10151e" stroke-linejoin="round">
+        <use href="#word" transform="translate(0 7)" stroke-width="11"/>
+        <use href="#word" stroke-width="10"/>
+      </g>
+      <use href="#word" fill="url(#paint)"/>
+      <use href="#word" fill="url(#dots)" opacity=".26"/>
+    </svg>
+    <div id="chapter">ENDLESS ARENA</div>
+  </header>
+  <main id="start">
+    <button id="play" class="primary" disabled>
+      <span>Loading</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
+    </button>
+    <div id="links">
+      <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
+      <button id="settings" aria-controls="preferences">Settings</button>
+    </div>
+    <p id="status" role="status" hidden></p>
+    <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
+  </main>
+  <section id="preferences" role="dialog" aria-labelledby="settingsTitle" hidden>
+    <header>
+      <h2 id="settingsTitle">Settings</h2>
+      <button id="cancel">Cancel</button>
+    </header>
+    <div class="block">
+      <h3>Graphics <output id="renderSize" for="resolution adaptive" aria-label="3D resolution"></output></h3>
+      <label>Vertical FOV<input id="fov" type="range" min="60" max="96" step="2"><output id="fovValue" for="fov"></output></label>
+      <label>View distance<select id="detail"><option value="0">Near</option><option value="1">Far</option><option value="2">Ultra</option></select></label>
+      <label title="Adjust 3D resolution during fights to aim for 60 frames per second. The HUD stays sharp.">Adaptive 60 FPS<input id="adaptive" type="checkbox"></label>
+      <label><span id="scaleLabel">Resolution limit</span><input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
+      <label>Contact shadows<input id="shadows" type="checkbox"></label>
+      <label>Camera motion<input id="motion" type="range" min="0" max="100" step="10"><output id="motionValue" for="motion"></output></label>
+    </div>
+    <div class="block">
+      <h3>Controls</h3>
+      <label>Grapple<select id="hookKey"><option value="0">E</option><option value="1">Z</option><option value="2">H</option></select></label>
+      <label>Look sensitivity<input id="sensitivity" type="range" min="25" max="200" step="5"><output id="sensitivityValue" for="sensitivity"></output></label>
+      <label>Invert vertical look<input id="invert" type="checkbox"></label>
+    </div>
+    <div class="block">
+      <h3>Audio</h3>
+      <label>Mute all sound<input id="muted" type="checkbox"></label>
+      <label>Master volume<input id="master" type="range" min="0" max="100" step="5"><output id="masterValue" for="master"></output></label>
+      <label>Music volume<input id="music" type="range" min="0" max="100" step="5"><output id="musicValue" for="music"></output></label>
+    </div>
+    <footer>
+      <button id="defaults">Restore defaults</button>
+      <button id="apply" class="primary">Apply</button>
+    </footer>
+  </section>
+  <section id="guide" tabindex="-1" role="dialog" aria-labelledby="guideTitle" hidden>
+    <h2 id="guideTitle">Controls</h2>
+    <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
+    <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
+    <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
+    <p>Grapple from the first jump. Aim within 88 m and hold to swing. A cyan diamond marks a nearby edge the hook can catch. A miss reels back in.</p>
+    <div id="touchHelp">
+      <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
+      <p>Push into a wall and hold Jump to climb. Keep holding to mantle a low roof. Hold Slide before landing to slide on impact. Hold Hook to swing. Release to coast or jump to launch.</p>
+      <p>Tap Build, then Mods, Arsenal or Powers. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
+      <p>Tap Punch to strike up close, even while reloading. Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
+    </div>
+    <div class="bindings">
+      <dl>
+        <dt>Movement</dt>
+        <dd><kbd>WASD</kbd>Move</dd>
+        <dd><kbd>Shift</kbd>Sprint</dd>
+        <dd><kbd>V</kbd>Tactical sprint</dd>
+        <dd><kbd>Space</kbd>Jump / mantle</dd>
+        <dd><kbd>Hold W + Space</kbd>Climb a wall</dd>
+        <dd><kbd>Hold C</kbd>Slide on landing</dd>
+        <dd><kbd>Q</kbd>Dodge</dd>
+      </dl>
+      <dl>
+        <dt>Combat</dt>
+        <dd><kbd>Mouse / ↑↓←→</kbd>Aim</dd>
+        <dd><kbd>Left click / J</kbd>Fire</dd>
+        <dd><kbd>Right click / Y</kbd>Punch</dd>
+        <dd><kbd id="hookLabel">Hold E / K</kbd>Grapple</dd>
+        <dd><kbd>R</kbd>Reload</dd>
+        <dd><kbd>X</kbd>Swap weapon</dd>
+        <dd><kbd>T</kbd>Cast power</dd>
+        <dd><kbd>F / G</kbd>Inspect / gloves</dd>
+      </dl>
+      <dl>
+        <dt>Build &amp; run</dt>
+        <dd><kbd>B</kbd>Build / resume</dd>
+        <dd><kbd>Q / E</kbd>Change tab</dd>
+        <dd><kbd>1–9</kbd>Mods</dd>
+        <dd><kbd>F / G</kbd>Repair / shield</dd>
+        <dd><kbd>1–8</kbd>Arsenal</dd>
+        <dd><kbd>1–3</kbd>Powers</dd>
+        <dd><kbd>R</kbd>Reroll mods</dd>
+        <dd><kbd>M</kbd>Open / close map</dd>
+        <dd><kbd>Esc / P</kbd>Pause</dd>
+        <dd><kbd>Enter</kbd>Retry on defeat</dd>
+      </dl>
+    </div>
+    <button id="back" class="primary">Back</button>
+  </section>
+</div>
+<script type="module">
+import { open } from './host.mjs';
+import { SceneBudget } from './web/quality.mjs';
+const $ = selector => document.querySelector(selector);
+const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
+let game, playing = false, requesting = false, started = false, failed = false;
+let outputReady;
+let keyboardOnly = false;
+const coarse = matchMedia('(pointer: coarse)');
+// The host applies the scale after clamping devicePixelRatio. Budget for
+// the actual canvas aspect and leave room to supersample at 150%.
+function graphics(percent, { width, height } = canvas.getBoundingClientRect()) {
+  // Below 100% only the 3D pass changes size. Keep the HUD at full density.
+  const renderScale = Math.max(1, percent / 100);
+  const budget = coarse.matches ? 1920 * 1080 : 2560 * 1440;
+  const maxPixelRatio = Math.min(3, Math.sqrt(budget / Math.max(1, width * height)),
+    8192 / (Math.max(1, width, height) * renderScale));
+  return { maxPixelRatio, renderScale };
+}
+const label = value => { $('#play span').textContent = value; };
+const touch = $('#touch'), stick = $('#stick'), thumb = $('#stick i');
+const fingers = new Map(), held = new Set();
+let currentPanel, shopTab = 0;
+let lastDevice = coarse.matches ? 'touch' : 'mouse';
+document.addEventListener('pointerdown', e => { lastDevice = e.pointerType || lastDevice; }, true);
+if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right aim';
+
+// Only the touch surface owns contacts. Keep them separate so a second
+// thumb can aim or use an ability without cancelling movement or firing.
+const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Digit4: 'four', Digit5: 'five', Digit6: 'six', Digit7: 'seven', Digit8: 'eight', Digit9: 'nine', Enter: 'retry' };
+function setKey(code, down) {
+  if (held.has(code) === down) return;
+  if (down) held.add(code); else held.delete(code);
+  const action = panelActions[code];
+  if (action) {
+    (down ? game.press(action) : game.release(action)).catch(error);
+    return;
+  }
+  canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }));
+}
+
+function steer(dx, dy, radius) {
+  const distance = Math.hypot(dx, dy), travel = distance / radius;
+  const threshold = Math.max(7, distance * .38);
+  setKey('KeyW', dy < -threshold);
+  setKey('KeyS', dy > threshold);
+  setKey('KeyA', dx < -threshold);
+  setKey('KeyD', dx > threshold);
+  setKey('ShiftLeft', travel > .64);
+  setKey('KeyV', travel > 1.05);
+  stick.dataset.pace = travel > 1.05 ? 'boost' : travel > .64 ? 'sprint' : 'walk';
+  const scale = 1 / Math.max(1, travel);
+  thumb.style.transform = 'translate(' + dx * scale + 'px,' + dy * scale + 'px)';
+}
+
+function releaseFinger(id) {
+  const f = fingers.get(id);
+  if (!f) return;
+  fingers.delete(id);
+  if (f.moving) {
+    steer(0, 0, 1);
+    stick.style.left = stick.style.top = '';
+  }
+  if (f.code && ![...fingers.values()].some(other => other.code === f.code)) {
+    f.button?.classList.remove('held');
+    setKey(f.code, false);
+  }
+  if (f.aiming && ![...fingers.values()].some(other => other.aiming)) setKey('KeyL', false);
+}
+
+function screenChanged(name, panel) {
+  if (name === 'pulse') {
+    if (panel != null && playing && config.adaptive && currentPanel === 0 &&
+        budget.sample(performance.now()) !== undefined) sendPicture();
+    return;
+  }
+  if (name === 'tab') shopTab = panel;
+  if (name !== 'panel' || panel === currentPanel) return;
+  currentPanel = panel;
+  budget.reset();
+  for (const id of fingers.keys()) releaseFinger(id);
+  $('#actions').hidden = stick.hidden = panel !== 0;
+  $('#runKeys').hidden = panel === 2;
+  $('#gear').hidden = panel !== 0;
+  $('#survey').hidden = panel > 1;
+  $('#survey').textContent = panel === 1 ? 'Close' : 'Map';
+  $('#retry').hidden = panel !== 3;
+}
+
+// Invert the centered sheet in src/hud/market.rs. The cards themselves
+// are the controls, so nothing covers the item art, prices or feedback.
+function shopKey(clientX, clientY) {
+  const narrow = innerWidth / innerHeight < 1.04;
+  const [w, h] = narrow ? [790, 1340] : [1280, 900];
+  const scale = Math.min(innerWidth / w, innerHeight / h);
+  const x = (clientX - innerWidth / 2) / scale + w / 2;
+  const y = (clientY - innerHeight / 2) / scale + h / 2;
+  const hit = (u, v, width, height) => x >= u && x <= u + width && y >= v && y <= v + height;
+  if (narrow ? hit(565, 48, 177, 65) : hit(1050, 48, 179, 65)) return 'KeyB';
+  for (let i = 0; i < 3; i++) {
+    if (narrow ? hit(51 + 234*i, 151, 220, 67) : hit(52 + 399*i, 153, 378, 65)) {
+      return [undefined, 'KeyE', 'KeyQ'][(3 + i - shopTab) % 3];
+    }
+  }
+  if (shopTab === 0) {
+    if (narrow ? hit(460, 1024, 275, 60) : hit(850, 684, 378, 59)) return 'KeyR';
+    for (const [i, key] of ['KeyF', 'KeyG'].entries()) {
+      if (narrow ? hit(402, 858 + i*76, 337, 66) : hit(52 + i*399, 684, 378, 59)) return key;
+    }
+  }
+  for (let i = 0; i < [9, 8, 3][shopTab]; i++) {
+    const cards = narrow
+      ? [[51 + 351*(i%2), 238 + 155*Math.floor(i/2), 337, 142],
+         [51 + 351*(i%2), 242 + 194*Math.floor(i/2), 337, 180],
+         [51, 244 + 255*i, 688, 236]]
+      : [[52 + 399*(i%3), 237 + 147*Math.floor(i/3), 378, 134],
+         [52 + 298*(i%4), 240 + 238*Math.floor(i/4), 282, 222],
+         [52 + 399*i, 245, 378, 454]];
+    if (hit(...cards[shopTab])) return 'Digit' + (i + 1);
+  }
+}
+
+function clearTouch() {
+  for (const id of fingers.keys()) releaseFinger(id);
+  touch.hidden = true;
+}
+
+touch.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const button = e.target.closest('button');
+  if (button === $('#touchPause')) return pause();
+  const code = currentPanel === 2 ? shopKey(e.clientX, e.clientY) : button?.dataset.key;
+  if (!playing || (stick.hidden && !code)) return;
+  touch.setPointerCapture(e.pointerId);
+  const f = { button, code, x: e.clientX, y: e.clientY };
+  fingers.set(e.pointerId, f);
+  if (code) {
+    button?.classList.add('held');
+    setKey(code, true);
+  }
+  if (!code && f.x < innerWidth * .44 && ![...fingers.values()].some(other => other.moving)) {
+    const box = stick.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    f.moving = true;
+    f.radius = box.width * .36;
+    if (Math.hypot(x - f.x, y - f.y) <= box.width * .5) {
+      steer(f.x - x, f.y - y, f.radius);
+      f.x = x; f.y = y;
+    } else {
+      stick.style.left = f.x + 'px';
+      stick.style.top = f.y + 'px';
+    }
+  } else if (!code || ['KeyJ', 'KeyK', 'KeyY'].includes(code)) {
+    f.aiming = true;
+    setKey('KeyL', true);
+  }
+});
+
+touch.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  if (f.moving) steer(dx, dy, f.radius);
+  if (!f.aiming || (!dx && !dy)) return;
+  f.x = e.clientX; f.y = e.clientY;
+  // Exact coalesces consecutive moves within a tick and ignores unowned
+  // moves. One button-free contact per delta preserves every sample. Restore
+  // the surface's capture before the next native pointer event.
+  const point = { pointerType: 'touch', pointerId: e.pointerId, buttons: 0,
+    clientX: innerWidth / 2 + dx, clientY: innerHeight / 2 + dy };
+  for (const phase of ['pointerdown', 'pointermove', 'pointerup']) {
+    canvas.dispatchEvent(new PointerEvent(phase, point));
+  }
+  touch.setPointerCapture(e.pointerId);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  touch.addEventListener(name, e => {
+    if (name === 'lostpointercapture' && (e.target !== touch || touch.hasPointerCapture(e.pointerId))) return;
+    releaseFinger(e.pointerId);
+  });
+}
+
+function error(reason) {
+  clearTouch();
+  $('#keyboard').hidden = true;
+  playing = requesting = false;
+  failed = true;
+  console.error(reason);
+  menu.hidden = false;
+  label('Reload');
+  play.disabled = false;
+  notice.hidden = false;
+  notice.textContent = navigator.gpu
+    ? 'The game could not start. Reload this page or try another browser with hardware acceleration.'
+    : 'OVERSLOP needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
+}
+
+const prefKey = 'overslop.preferences';
+const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100;
+const defaults = { fov: 78, detail: 1, shadows: 1, motion, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100, adaptive: 1 };
+const sliders = ['fov', 'resolution', 'motion', 'sensitivity', 'master', 'music'];
+const field = key => $(key === 'hook' ? '#hookKey' : '#' + key);
+const toggle = key => key === 'shadows' || key === 'invert' || key === 'muted' || key === 'adaptive';
+function readOptions() {
+  const options = { ...defaults };
+  try {
+    const data = JSON.parse(localStorage.getItem(prefKey) ?? localStorage.getItem('overdrive.preferences'));
+    for (const key of Object.keys(defaults)) {
+      const n = data?.[key], el = field(key);
+      const min = Number(el.min || 0), max = Number(el.max || (toggle(key) ? 1 : 2));
+      if (Number.isInteger(n) && n >= min && n <= max && (n - min) % Number(el.step || 1) === 0) options[key] = n;
+    }
+    // Respect manual scales saved before the adaptive option shipped.
+    if (data?.adaptive == null && options.resolution !== 100) options.adaptive = 0;
+  } catch { /* Storage can be disabled. The current session still works. */ }
+  return options;
+}
+let config = readOptions(), applied, picture;
+function displaySize(percent, box) {
+  const { maxPixelRatio, renderScale } = graphics(percent, box);
+  const ratio = Math.fround(Math.min(devicePixelRatio, maxPixelRatio) * renderScale);
+  return [box.width, box.height].map(n => Math.max(1, Math.round(Math.fround(Math.fround(n) * ratio))));
+}
+function sceneBudget(box = canvas.getBoundingClientRect()) {
+  const [w, h] = displaySize(config.resolution, box);
+  return new SceneBudget(Math.min(100, config.resolution), w * h);
+}
+let budget = sceneBudget();
+function sendPicture() {
+  const scale = budget.percent, adaptive = config.adaptive;
+  if (picture?.scale === scale && picture.adaptive === adaptive) return;
+  picture = { scale, adaptive };
+  game.send('picture', picture).catch(error);
+}
+function labels() {
+  for (const key of sliders) $('#' + key + 'Value').textContent = field(key).value + (key === 'fov' ? '°' : '%');
+  const percent = +$('#resolution').value, adaptive = $('#adaptive').checked;
+  const active = adaptive && config.adaptive && percent === config.resolution;
+  const scene = active ? budget.percent : Math.min(100, percent);
+  $('#scaleLabel').textContent = adaptive ? 'Resolution limit' : 'Resolution scale';
+  $('#renderSize').textContent = displaySize(percent, canvas.getBoundingClientRect())
+    .map(n => Math.max(1, Math.floor(n * scene / 100))).join(' × ');
+}
+function populate(values) {
+  for (const [key, value] of Object.entries(values)) {
+    if (toggle(key)) field(key).checked = !!value;
+    else field(key).value = String(value);
+  }
+  labels();
+}
+function hookLabel() {
+  $('#hookLabel').textContent = 'Hold ' + ['E','Z','H'][config.hook] + ' / K';
+}
+hookLabel();
+for (const key of sliders) field(key).oninput = labels;
+$('#adaptive').onchange = labels;
+function settings(visible) {
+  $('#preferences').hidden = !visible;
+  $('#start').hidden = $('#masthead').hidden = visible;
+  if (visible) {
+    populate(config);
+    $('#preferences').scrollTop = 0;
+  }
+  (visible ? $('#fov') : $('#settings')).focus();
+}
+$('#settings').onclick = () => settings(true);
+$('#cancel').onclick = () => settings(false);
+$('#defaults').onclick = () => populate(defaults);
+function applyVolume() {
+  if (!game?.volume) return;
+  // Change the output while the menu is open. This also covers impact
+  // tails and other samples mixed before the player paused.
+  const request = game.volume('master', config.muted ? 0 : config.master * 10)
+    .catch(error).finally(() => {
+      if (outputReady === request) outputReady = undefined;
+    });
+  outputReady = request;
+}
+$('#apply').onclick = () => {
+  const prior = config;
+  config = Object.fromEntries(Object.keys(defaults).map(key =>
+    [key, Number(toggle(key) ? field(key).checked : field(key).value)]));
+  try { localStorage.setItem(prefKey, JSON.stringify(config)); } catch {}
+  if (prior.master !== config.master || prior.muted !== config.muted) applyVolume();
+  hookLabel();
+  settings(false);
+  if (prior.resolution !== config.resolution || prior.adaptive !== config.adaptive) {
+    if (game) resize();
+    else budget = sceneBudget();
+  }
+};
+function guide(visible) {
+  $('#guide').hidden = !visible;
+  $('#start').hidden = $('#masthead').hidden = visible;
+  if (visible) $('#guide').scrollTop = 0;
+  (visible ? $('#guide') : $('#help')).focus({ preventScroll: true });
+}
+
+function pause(reason) {
+  if (!game || failed || (!playing && !requesting)) return;
+  clearTouch();
+  const wasPlaying = playing;
+  playing = requesting = false;
+  budget.reset();
+  if (wasPlaying) game.clock('held').catch(error);
+  game.suspend(true).catch(error);
+  canvas.blur();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  menu.hidden = false;
+  $('#chapter').textContent = started ? 'RUN PAUSED' : 'ENDLESS ARENA';
+  label(started ? 'Resume' : 'Play');
+  notice.hidden = !reason;
+  if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';
+  $('#keyboard').hidden = !reason && !keyboardOnly;
+  play.focus({ preventScroll: true });
+}
+
+function run() {
+  started = playing = true;
+  requesting = false;
+  menu.hidden = true;
+  canvas.focus({ preventScroll: true });
+  // Send once on resume. Dragging a range control cannot queue simulation ticks.
+  sendPicture();
+  if (applied !== config) {
+    const { resolution, adaptive, ...preferences } = config;
+    game.send('preferences', preferences).catch(error);
+    applied = config;
+  }
+  game.clock('live').catch(error);
+}
+
+async function begin(event) {
+  if (failed) return location.reload();
+  if (!game || playing || requesting) return;
+  requesting = true;
+  if (outputReady) await outputReady;
+  if (!requesting || failed) return;
+  // The host cannot take the pointer while suspended. Keep the clock held
+  // until it grants capture, including after a denied request.
+  game.suspend(false).catch(error);
+  keyboardOnly = event.target === $('#keyboard') || (keyboardOnly && !event.pointerType && !event.detail);
+  if (keyboardOnly) return run();
+  if ((event.pointerType || lastDevice) !== 'mouse') {
+    touch.hidden = false;
+    return run();
+  }
+  // Ask within the user gesture, but leave the clock held until the browser
+  // actually grants capture. The opening click never reaches the weapon.
+  notice.hidden = true;
+  canvas.focus({ preventScroll: true });
+  game.grabPointer();
+}
+
+$('#help').onclick = () => guide(true);
+$('#back').onclick = () => guide(false);
+canvas.addEventListener('click', event => {
+  if (keyboardOnly) event.stopImmediatePropagation();
+}, true);
+menu.addEventListener('click', event => {
+  if (!event.target.closest('#guide, #help, #back, #settings, #preferences') && $('#guide').hidden && $('#preferences').hidden) begin(event);
+});
+document.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('keydown', event => {
+  if (event.code !== 'Escape' && event.code !== 'KeyP') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return;
+  if (!$('#preferences').hidden) settings(false);
+  else if (!$('#guide').hidden) guide(false);
+  else if (playing || requesting) pause();
+  else if (event.code === 'KeyP' && started) begin(event);
+}, true);
+window.addEventListener('blur', () => pause());
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+function resize() {
+  const box = canvas.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  budget = sceneBudget(box);
+  if (playing) sendPicture();
+  if (!$('#preferences').hidden) labels();
+  game.renderScale(graphics(config.resolution, box)).then(() => !playing && game.draw(1)).catch(error);
+}
+// A shared entry fixes the opening location and random stream, just like capture --entry.
+function opening(search) {
+  const value = new URLSearchParams(search).get('entry');
+  if (/^\d{1,10}$/.test(value) && Number(value) <= 0xffffffff) return Number(value);
+  return Math.floor(Math.random() * 4294967296);
+}
+const initial = graphics(config.resolution);
+window.game = open(canvas, {
+  held: true,
+  entry: opening(location.search),
+  ...initial,
+  onPointerLockLost: pause,
+  onPublish: screenChanged,
+  onError: error,
+}).then(host => {
+  game = host;
+  applyVolume();
+  document.addEventListener('pointerlockchange', () => {
+    if (requesting && document.pointerLockElement === canvas) run();
+  });
+  window.addEventListener('resize', resize);
+  coarse.addEventListener('change', resize);
+  if (!failed) {
+    label('Play');
+    play.disabled = false;
+    const latest = graphics(config.resolution);
+    if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
+    if ($('#guide').hidden && $('#preferences').hidden) play.focus({ preventScroll: true });
+  }
+  return host;
+}).catch(error);
+</script>
+</body>
+</html>

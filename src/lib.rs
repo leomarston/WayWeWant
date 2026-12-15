@@ -1,0 +1,183 @@
+//! OVERSLOP. One simulation drives the window and capture.
+#![forbid(unsafe_code)]
+pub mod arena;
+pub mod arsenal;
+pub mod audio;
+pub mod build;
+mod court;
+pub mod drive;
+pub mod enemies;
+mod grapple;
+#[cfg(feature = "handheld")]
+pub mod handheld;
+mod hud;
+mod landscape;
+mod meadow;
+pub mod motion;
+pub mod powers;
+pub mod preferences;
+mod punch;
+mod render;
+mod sim;
+pub mod world;
+use exact_game_core::{math::Pose, *};
+use exact_game_web::{Renderer, WebGame};
+use preferences::Picture;
+pub use sim::{bindings, State};
+
+pub const SEED: u64 = 1;
+pub const IDENTITY: Identity = Identity {
+    logic: 0xd7d1_011e_ad05_0025,
+    content: 0,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+pub struct Args {
+    pub paused: bool,
+    pub entry: u32,
+}
+
+#[derive(Clone, PartialEq)]
+struct Scene {
+    run: State,
+    opening: bool,
+    pixels: [u32; 2],
+    scale: u8,
+}
+components! { resources: [State, Picture], looks: [Scene] }
+pub struct TheGame;
+
+/// Touch controls follow the same screen as the in-game HUD, even when a
+/// keyboard, focus change or encounter switches screens during a gesture.
+pub const PANEL: Publication<u8> = Publication::named("panel");
+pub const TAB: Publication<u8> = Publication::named("tab");
+/// One changed value per live worker frame, only when automatic scaling is on.
+pub const PULSE: Publication<u8> = Publication::named("pulse");
+
+fn panel(s: &State) -> u8 {
+    if s.map {
+        1
+    } else if s.health == 0 {
+        3
+    } else if s.choosing {
+        2
+    } else {
+        0
+    }
+}
+
+impl Game for TheGame {
+    type Args = Args;
+
+    fn registration() -> Registration {
+        audio::register(
+            Registration::new()
+                .hz(60)
+                .pause("paused")
+                .list(list())
+                .list(exact_game_post::scene_scale_list())
+                .list(exact_game_render_core::list()),
+        )
+    }
+    fn setup(w: &mut World, args: &Args) {
+        // Keep the original RNG stream so saved runs and recorded routes replay identically.
+        let seed = w.roll(0u64, "overdrive.run") as u32;
+        w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
+        w.insert_resource(Picture::default());
+    }
+    fn tick(w: &mut World, input: &Input, _: &Args) {
+        for msg in input.messages().iter().filter(|m| m.topic == "picture") {
+            if let Ok(mut picture) = msg.value::<Picture>() {
+                picture.scale = picture.scale.clamp(45, 100);
+                picture.adaptive = picture.adaptive.min(1);
+                *w.resource_mut::<Picture>() = picture;
+            }
+        }
+        let (time, reload) = {
+            let s = w.resource::<State>();
+            (s.time, s.reload)
+        };
+        let (shot, hit) = w.resource_mut::<State>().step(input);
+        let s = *w.resource::<State>();
+        let mix = audio::Mix::new(w);
+        if s.health == 0 {
+            mix.fall(s.hurt);
+            return;
+        }
+        if time != s.time {
+            mix.tick(shot, hit, reload, &s);
+        }
+        mix.events(audio::cues(&s, time != s.time), s.body.mode());
+    }
+    fn present(w: &Read, p: &mut Present, _: &Settings) {
+        audio::present(p, &w.resource::<State>());
+        p.global(|out| {
+            let s = *w.resource::<State>();
+            out.look(Publish::new(PANEL, &panel(&s)));
+            out.look(Publish::new(TAB, &s.shop.tab));
+            #[cfg(target_arch = "wasm32")]
+            if w.resource::<Picture>().adaptive != 0 {
+                out.look(Publish::new(PULSE, &(s.time as u8)));
+            }
+        });
+    }
+    fn view(w: &Read, v: &mut ViewTick) {
+        v.camera(Camera::new(Pose::IDENTITY, Lens::orthographic(2.0)));
+        // The scene is planned before frame uploads. A resize must invalidate
+        // the visible batches even when a paused game advances no ticks.
+        let pixels = v.size_pixels();
+        let scale = w.resource::<Picture>().scale;
+        #[cfg(target_arch = "wasm32")]
+        exact_game_post::scene_scale(v, scale);
+        v.instance("overslop").look(Scene {
+            run: *w.resource::<State>(),
+            opening: w.before(Tick(1)),
+            pixels,
+            scale,
+        });
+    }
+}
+
+impl WebGame for TheGame {
+    #[cfg(target_arch = "wasm32")]
+    fn renderer(caps: exact_game_web::Capabilities, generation: u32, lifetime: u64) -> Renderer {
+        Renderer::for_post(caps, generation, lifetime)
+    }
+    fn producers(renderer: &mut Renderer) {
+        #[cfg(target_arch = "wasm32")]
+        renderer.add(exact_game_post::ScaledScene::default());
+        render::register(renderer);
+    }
+    fn identity() -> Identity {
+        IDENTITY
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+exact_game_web::export!(TheGame);
+#[cfg(target_arch = "wasm32")]
+exact_game_web::export_bridge!();
+#[cfg(target_arch = "wasm32")]
+exact_game_web::export_messages!();
+#[cfg(target_arch = "wasm32")]
+exact_game_web::export_devices!(bindings(), motion);
+#[cfg(target_arch = "wasm32")]
+exact_game_web_sound::export!(audio::sounds());
+
+#[cfg(test)]
+mod touch_tests {
+    use super::*;
+    #[test]
+    fn only_offer_touch_actions_for_the_current_screen() {
+        let mut s = State::default();
+        assert_eq!(panel(&s), 0);
+        s.map = true;
+        assert_eq!(panel(&s), 1);
+        s.map = false;
+        s.choosing = true;
+        assert_eq!(panel(&s), 2);
+        s.choosing = false;
+        s.health = 0;
+        assert_eq!(panel(&s), 3);
+    }
+}
