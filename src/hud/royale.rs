@@ -452,6 +452,24 @@ impl Hud<'_> {
             let x = cx + rel.clamp(-span, span) / span * (half - 16.);
             self.shape([x - 7., y + 30., 14., 14.], ACCENT, 1., 2, 0.);
         }
+        // In the drop, supply caches in view: rich ones in their colour.
+        if s.royale.drop != royale::DROP_NONE {
+            for (c, at) in s.royale.caches.iter().enumerate() {
+                let (dx, dy) = (at[0] - s.body.x, at[1] - s.body.y);
+                if dx * dx + dy * dy < 25. * 25. {
+                    continue;
+                }
+                let Some(x) = place(atan2(dx, dy)) else {
+                    continue;
+                };
+                let (d, color) = if c < royale::RICH_CACHES {
+                    (12., RARITY_COLORS[5])
+                } else {
+                    (8., PAPER)
+                };
+                self.shape([x - d * 0.5, y + 37. - d * 0.5, d, d], color, 0.9, 2, 0.);
+            }
+        }
         // The reading under the centre.
         let deg = (heading.to_degrees().round() as u32) % 360;
         let n = format!("{deg:03}");
@@ -602,6 +620,30 @@ impl Hud<'_> {
                 };
                 self.plate([cx - 130., y, 260., 84.], 0.7);
                 self.centered(cx, y + 10., 34., PAPER, &format!("{height} M"));
+                // The nearest cache, so a landing can be aimed.
+                let near = r
+                    .caches
+                    .iter()
+                    .enumerate()
+                    .map(|(c, at)| {
+                        let (dx, dy) = (at[0] - s.body.x, at[1] - s.body.y);
+                        (sqrt(dx * dx + dy * dy), c < royale::RICH_CACHES)
+                    })
+                    .fold((f32::MAX, false), |a, b| if b.0 < a.0 { b } else { a });
+                if near.0 < f32::MAX {
+                    let line = if near.0 < 30. {
+                        "OVER A SUPPLY CACHE".to_string()
+                    } else if near.1 {
+                        format!("RICH CACHE  {} M", near.0 as u32)
+                    } else {
+                        format!("SUPPLY CACHE  {} M", near.0 as u32)
+                    };
+                    let color = if near.1 { RARITY_COLORS[5] } else { PAPER };
+                    let w = width(13., &line) + 28.;
+                    self.plate([cx - w * 0.5, y - 34., w, 26.], 0.7);
+                    self.shape([cx - w * 0.5 + 9., y - 25., 8., 8.], color, 0.9, 2, 0.);
+                    self.label(cx - w * 0.5 + 21., y - 28., 13., PAPER, &line);
+                }
                 self.centered(
                     cx,
                     y + 54.,

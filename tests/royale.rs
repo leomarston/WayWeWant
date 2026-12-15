@@ -244,3 +244,27 @@ fn the_match_raises_its_own_sounds() {
     assert!(far > 3, "far gunfire heard {far} times");
     assert!(far * 60 < ticks, "far gunfire heard {far} times in {ticks} ticks");
 }
+
+#[test]
+fn every_supply_cache_holds_guns_and_rich_ones_draw_crews() {
+    for seed in [SEED, 7, 1234] {
+        let sim = Sim::new::<TheGame>(Args::default(), seed, IDENTITY).unwrap();
+        let s = state(&sim);
+        let mut drawn = 0;
+        for (c, at) in s.royale.caches.iter().enumerate() {
+            let near = |l: &&royale::Loot| {
+                l.kind != 0 && !l.taken && (l.x - at[0]).abs() < 45. && (l.y - at[1]).abs() < 45.
+            };
+            let items = s.royale.loot.iter().filter(near).count();
+            let guns = s.royale.loot.iter().filter(near).filter(|l| l.kind == royale::ITEM_WEAPON).count();
+            assert!(items >= 10, "seed {seed}: cache {c} holds {items} items");
+            assert!(guns >= 2, "seed {seed}: cache {c} holds {guns} guns");
+            if c < royale::RICH_CACHES {
+                drawn += s.royale.rivals.iter().filter(|r| {
+                    (r.drop_at[0] - at[0]).abs() < 40. && (r.drop_at[1] - at[1]).abs() < 40.
+                }).count();
+            }
+        }
+        assert!(drawn >= 4, "seed {seed}: only {drawn} crews aim for rich caches");
+    }
+}

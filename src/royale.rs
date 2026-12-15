@@ -19,7 +19,11 @@ use exact_game_core::{
 /// Rivals in a match. With the player that makes thirty.
 pub const RIVALS: usize = 29;
 /// Loot spots across the basin, plus room for what fallen players drop.
-pub const LOOT: usize = 256;
+pub const LOOT: usize = 640;
+/// Supply caches: clusters of loot in built-up ground. The first few are
+/// rich and draw the hot drops.
+pub const CACHES: usize = 24;
+pub const RICH_CACHES: usize = 6;
 pub const FEED: usize = 5;
 /// Horde bodies reserved for nearby rivals. The rest are wildlife.
 pub const RIVAL_SLOTS: usize = 16;
@@ -205,6 +209,8 @@ pub struct Royale {
     pub ring: Ring,
     pub rivals: [Rival; RIVALS],
     pub loot: [Loot; LOOT],
+    /// Cache centres on the basin; the first `RICH_CACHES` are rich.
+    pub caches: [[f32; 2]; CACHES],
     pub feed: [Line; FEED],
     /// The carrier's start and end over the basin.
     pub path: [f32; 4],
@@ -245,6 +251,7 @@ impl Default for Royale {
             ring: Ring::default(),
             rivals: [Rival::default(); RIVALS],
             loot: [Loot::default(); LOOT],
+            caches: [[0.; 2]; CACHES],
             feed: [Line {
                 age: 9999,
                 ..Line::default()
@@ -412,6 +419,24 @@ impl Royale {
             let mut y = sy + (ey - sy) * along - dx * side;
             x = x.clamp(-470., 470.);
             y = y.clamp(-110., 830.);
+            // Most crews head for the closest cache to their spot; rich ones
+            // pull from further away.
+            if h % 10 < 7 {
+                let mut best = f32::MAX;
+                let mut aim = None;
+                for (c, at) in r.caches.iter().enumerate() {
+                    let pull = if c < RICH_CACHES { 0.6 } else { 1. };
+                    let d = sqrt((at[0] - x) * (at[0] - x) + (at[1] - y) * (at[1] - y)) * pull;
+                    if d < best && d < 180. {
+                        best = d;
+                        aim = Some(*at);
+                    }
+                }
+                if let Some([cx, cy]) = aim {
+                    x = cx + (unit(h ^ 5) - 0.5) * 50.;
+                    y = cy + (unit(h ^ 6) - 0.5) * 50.;
+                }
+            }
             if world::reserved(x, y, 6.) {
                 x += 140.;
             }
@@ -435,9 +460,75 @@ impl Royale {
     }
 
     fn scatter_loot(&mut self) {
-        let mut n = 0;
+        // Caches sit where buildings crowd together. Score candidates by the
+        // blocks around them and keep the best, well apart.
+        let mut picks: [([f32; 2], usize); CACHES] = [([0.; 2], 0); CACHES];
+        let mut count = 0;
+        let mut candidates = [([0f32; 2], 0usize); 160];
+        let mut found = 0;
         let mut attempt = 0u32;
-        while n < LOOT - 48 && attempt < 20000 {
+        while found < candidates.len() && attempt < 4000 {
+            attempt += 1;
+            let h = hash(self.seed ^ 0xCA_C4E5 ^ attempt.wrapping_mul(0x85eb_ca6b));
+            let x = -470. + unit(h) * 940.;
+            let y = -110. + unit(h ^ 0x33) * 940.;
+            if loot_spot(x, y).is_none() {
+                continue;
+            }
+            candidates[found] = ([x, y], world::nearby(x, y, 30.).count());
+            found += 1;
+        }
+        let candidates = &mut candidates[..found];
+        candidates.sort_by(|a, b| b.1.cmp(&a.1));
+        for &(at, score) in candidates.iter() {
+            if count == CACHES {
+                break;
+            }
+            let apart = picks[..count].iter().all(|(p, _)| {
+                let (dx, dy) = (p[0] - at[0], p[1] - at[1]);
+                dx * dx + dy * dy > 120. * 120.
+            });
+            if apart {
+                picks[count] = (at, score);
+                count += 1;
+            }
+        }
+        let mut n = 0;
+        for (c, &(centre, _)) in picks[..count].iter().enumerate() {
+            self.caches[c] = centre;
+            let rich = c < RICH_CACHES;
+            let (want, spread) = if rich { (22, 40.) } else { (13, 32.) };
+            let mut placed = 0;
+            let mut attempt = 0u32;
+            while placed < want && attempt < 400 && n < LOOT - 120 {
+                attempt += 1;
+                let h = hash(self.seed ^ (c as u32 + 1).wrapping_mul(0x9e37_79b9) ^ attempt.wrapping_mul(0x27d4_eb2d));
+                let x = centre[0] + (unit(h) * 2. - 1.) * spread;
+                let y = centre[1] + (unit(h ^ 0x77) * 2. - 1.) * spread;
+                let Some(z) = loot_spot(x, y) else { continue };
+                if self.loot[..n]
+                    .iter()
+                    .any(|l| (l.x - x).abs() < 4.5 && (l.y - y).abs() < 4.5)
+                {
+                    continue;
+                }
+                // The first two finds in every cache are guns, so nobody who
+                // lands on one is left with only the blade.
+                let mut item = roll_item(x, y, z, h);
+                if placed < 2 {
+                    item = roll_item(x, y, z, h - h % 100);
+                }
+                if rich && item.kind == ITEM_WEAPON {
+                    item.rarity = (item.rarity + 1).min(5);
+                }
+                self.loot[n] = item;
+                n += 1;
+                placed += 1;
+            }
+        }
+        // Then a thin scatter over the rest of the basin.
+        let mut attempt = 0u32;
+        while n < LOOT - 120 && attempt < 20000 {
             attempt += 1;
             let h = hash(self.seed ^ attempt.wrapping_mul(0x9e37_79b9));
             let x = -490. + unit(h) * 980.;

@@ -138,6 +138,7 @@ impl Hud<'_> {
         self.terrain(chart);
         if s.royale.on {
             self.zones(chart, s);
+            self.caches(chart, s);
             self.pins(chart, s);
             self.royale_key(chart);
             return;
@@ -314,9 +315,23 @@ impl Hud<'_> {
         }
     }
 
+    /// Supply caches: rich ones larger, in the prized colour.
+    fn caches(&mut self, c: Chart, s: &State) {
+        for (i, &at) in s.royale.caches.iter().enumerate() {
+            let [u, v] = c.pin(at);
+            if i < crate::royale::RICH_CACHES {
+                self.mark(u, v, 34., INK, 5);
+                self.mark(u, v, 27., crate::royale::RARITY_COLORS[5], 5);
+            } else {
+                self.mark(u, v, 18., INK, 0);
+                self.mark(u, v, 12., WHITE, 0);
+            }
+        }
+    }
+
     fn royale_key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
-        let names = ["YOU", "ZONE", "NEXT ZONE", "LAUNCH", "LIFT", "BRIDGE"];
+        let names = ["YOU", "ZONE", "NEXT ZONE", "CACHE", "RICH CACHE", "LAUNCH", "LIFT"];
         let length: f32 = names.iter().map(|name| 1.56 + width(1., name)).sum();
         let size = 16_f32.min(c.side / (length + 5.));
         let gap = (c.side - length * size) / names.len() as f32;
@@ -328,14 +343,10 @@ impl Hud<'_> {
                     let color = if i == 1 { ZONE } else { WHITE };
                     self.line([x - 9., y], [x + 9., y], 3., color);
                 }
-                3 => self.mark(x, y, 12., GREEN, 2),
-                4 => self.mark(x, y, 18., CYAN, LIFT),
-                _ => {
-                    self.line([x - 8., y], [x + 8., y], 3., BRIDGE);
-                    for u in [x - 8., x + 8.] {
-                        self.mark(u, y, 7., BRIDGE, 0);
-                    }
-                }
+                3 => self.mark(x, y, 12., WHITE, 0),
+                4 => self.mark(x, y, 22., crate::royale::RARITY_COLORS[5], 5),
+                5 => self.mark(x, y, 12., GREEN, 2),
+                _ => self.mark(x, y, 18., CYAN, LIFT),
             }
             self.label(x + 0.93 * size, y - size * 0.5, size, WHITE, name);
             x += 1.56 * size + width(size, name) + gap;
