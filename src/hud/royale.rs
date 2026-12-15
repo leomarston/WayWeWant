@@ -9,7 +9,16 @@ use crate::{
     sim::NAMES,
     State,
 };
-use exact_game_core::math::sqrt;
+use exact_game_core::math::{atan2, sqrt};
+use std::f32::consts::{PI, TAU};
+
+fn sin(x: f32) -> f32 {
+    exact_game_core::math::sin_cos(x).0
+}
+
+fn cos(x: f32) -> f32 {
+    exact_game_core::math::sin_cos(x).1
+}
 
 pub(super) const BASE: u32 = 0x0D1015;
 pub(super) const PAPER: u32 = 0xEEF0F2;
@@ -42,10 +51,10 @@ impl Hud<'_> {
 
     /// A key cap: the key in a light square, so prompts read at a glance.
     fn keycap(&mut self, x: f32, y: f32, key: &str) -> f32 {
-        let size = 15.;
-        let w = (width(size, key) + 14.).max(26.);
-        self.shape([x, y, w, 26.], PAPER, 0.92, 0, 0.);
-        self.centered(x + w * 0.5, y + 5., size, BASE, key);
+        let size = 16.;
+        let w = (width(size, key) + 16.).max(28.);
+        self.shape([x, y, w, 28.], PAPER, 0.92, 0, 0.);
+        self.centered(x + w * 0.5, y + 6., size, BASE, key);
         w
     }
 
@@ -53,11 +62,14 @@ impl Hud<'_> {
         let r = &s.royale;
         if r.drop != royale::DROP_NONE {
             self.drop_hud(s);
+            self.compass(s);
             self.counters(s);
             self.feed(r);
             return;
         }
         self.numbers(s, aspect);
+        self.hits(s);
+        self.compass(s);
         self.counters(s);
         self.zone(s);
         self.feed(r);
@@ -104,14 +116,14 @@ impl Hud<'_> {
         let r = &s.royale;
         let alive = r.alive() as usize + usize::from(s.health > 0);
         let y = 24.;
-        let mut x = self.w - 24.;
+        let mut x = self.w - 28.;
         for (value, label) in [(s.kills as usize, "KILLS"), (alive, "ALIVE")] {
             let n = format!("{value}");
-            let w = width(26., &n).max(width(11., label)) + 28.;
+            let w = width(34., &n).max(width(13., label)) + 34.;
             x -= w;
-            self.plate([x, y, w, 56.], PANEL);
-            self.centered(x + w * 0.5, y + 7., 26., PAPER, &n);
-            self.centered(x + w * 0.5, y + 37., 11., MUTED, label);
+            self.plate([x, y, w, 72.], PANEL);
+            self.centered(x + w * 0.5, y + 9., 34., PAPER, &n);
+            self.centered(x + w * 0.5, y + 49., 13., MUTED, label);
             x -= 6.;
         }
     }
@@ -120,11 +132,11 @@ impl Hud<'_> {
     fn zone(&mut self, s: &State) {
         let r = &s.royale;
         let ring = r.ring;
-        let x = self.w - 24.;
-        let y = 88.;
+        let x = self.w - 28.;
+        let y = 104.;
         let (line, color) = if ring.phase == 0 {
             let wait = (20 * 60u32).saturating_sub(r.clock).div_ceil(60);
-            (format!("ZONE CALLED IN {}", clock(wait)), PAPER)
+            (format!("ZONE CALLED IN  {}", clock(wait)), PAPER)
         } else if ring.closing() {
             (
                 format!("ZONE {} CLOSING  {}", ring.phase, clock(ring.countdown())),
@@ -136,10 +148,13 @@ impl Hud<'_> {
                 PAPER,
             )
         };
-        let size = 14.;
-        let w = width(size, &line) + 24.;
-        self.plate([x - w, y, w, 28.], PANEL);
-        self.label(x - w + 12., y + 7., size, color, &line);
+        let size = 18.;
+        let w = width(size, &line) + 30.;
+        self.plate([x - w, y, w, 36.], PANEL);
+        if ring.closing() {
+            self.shape([x - w, y, 3., 36.], ACCENT, 1., 0, 0.);
+        }
+        self.label(x - w + 15., y + 9., size, color, &line);
         // Distance to the next circle's edge, only when outside it.
         let target = if ring.phase == 0 { ring.from } else { ring.to };
         let [cx, cy, radius] = target;
@@ -154,14 +169,17 @@ impl Hud<'_> {
                     out.max(0.) as u32
                 )
             } else {
-                format!("NEXT ZONE {} M", out as u32)
+                format!("NEXT ZONE  {} M", out as u32)
             };
-            let w = width(13., &line) + 24.;
-            self.plate([x - w, y + 32., w, 26.], PANEL);
+            let w = width(15., &line) + 30.;
+            self.plate([x - w, y + 40., w, 30.], PANEL);
+            if hurting {
+                self.shape([x - w, y + 40., 3., 30.], WARN, 1., 0, 0.);
+            }
             self.label(
-                x - w + 12.,
-                y + 38.,
-                13.,
+                x - w + 15.,
+                y + 47.,
+                15.,
                 if hurting { WARN } else { MUTED },
                 &line,
             );
@@ -180,84 +198,101 @@ impl Hud<'_> {
             } else {
                 NAMES[line.gun.min(7) as usize].to_owned()
             };
-            let size = 13.;
+            let size = 16.;
             let mine = line.killer == royale::BY_PLAYER || line.victim == royale::BY_PLAYER;
-            let w = width(size, killer) + width(11., &how) + width(size, victim) + 48.;
-            self.plate([24., y, w, 26.], PANEL * fade);
+            let w = width(size, killer) + width(12., &how) + width(size, victim) + 56.;
+            self.plate([28., y, w, 32.], PANEL * fade);
             if mine {
-                self.shape([24., y, 3., 26.], ACCENT, fade, 0, 0.);
+                self.shape([28., y, 3., 32.], ACCENT, fade, 0, 0.);
             }
-            let mut x = 36.;
-            self.label(x, y + 6., size, PAPER, killer);
-            x += width(size, killer) + 12.;
-            self.label(x, y + 8., 11., MUTED, &how);
-            x += width(11., &how) + 12.;
-            self.label(x, y + 6., size, PAPER, victim);
-            y += 30.;
+            let mut x = 42.;
+            self.label(x, y + 8., size, PAPER, killer);
+            x += width(size, killer) + 14.;
+            self.label(x, y + 11., 12., MUTED, &how);
+            x += width(12., &how) + 14.;
+            self.label(x, y + 8., size, PAPER, victim);
+            y += 36.;
         }
     }
 
-    /// Armour above health, bottom left. Supplies under them.
+    /// Armour over health in one strip at the bottom centre, clear of both
+    /// hands. Supplies sit under the strip with the key that uses them.
     fn vitals_royale(&mut self, s: &State) {
         let r = &s.royale;
-        let x = 24.;
-        let y = self.h - 104.;
-        let w = 300.;
-        self.plate([x, y, w + 24., 80.], PANEL);
+        let w = 560.;
+        let x = self.w * 0.5 - w * 0.5;
+        let y = self.h - 98.;
+        self.plate([x, y, w, 76.], PANEL);
         let armor_max = royale::ARMOR[r.armor_level.min(3) as usize];
         let health_max = s.max_health().max(1);
+        let low = s.health * 4 <= health_max;
+        // The number, large, in its own cell.
+        let n = format!("{}", s.health);
+        self.centered(x + 52., y + 14., 38., if low { WARN } else { PAPER }, &n);
+        self.centered(x + 52., y + 56., 11., MUTED, "HEALTH");
+        self.shape([x + 104., y + 12., 1., 52.], PAPER, 0.18, 0, 0.);
+        let bx = x + 120.;
+        let bw = w - 136.;
         // Armour: split into its plates so a cracked plate is obvious.
         if armor_max > 0 {
             let plates = (armor_max / 25) as usize;
-            let gap = 3.;
-            let pw = (w - gap * (plates as f32 - 1.)) / plates as f32;
+            let gap = 4.;
+            let pw = (bw - gap * (plates as f32 - 1.)) / plates as f32;
             for i in 0..plates {
                 let lo = 25 * i as u32;
                 let fill = (r.armor.saturating_sub(lo)).min(25) as f32 / 25.;
                 self.bar(
-                    [x + 12. + i as f32 * (pw + gap), y + 12., pw, 7.],
+                    [bx + i as f32 * (pw + gap), y + 14., pw, 9.],
                     fill,
                     armor_color(r.armor_level),
                 );
             }
         } else {
-            self.label(x + 12., y + 9., 10., MUTED, "NO ARMOUR");
+            self.shape([bx, y + 14., bw, 9.], PAPER, 0.06, 0, 0.);
         }
-        let low = s.health * 4 <= health_max;
         self.bar(
-            [x + 12., y + 25., w, 12.],
+            [bx, y + 28., bw, 15.],
             s.health as f32 / health_max as f32,
             if low { WARN } else { PAPER },
         );
-        self.label(x + 12., y + 44., 22., PAPER, &format!("{}", s.health));
-        if r.armor > 0 {
-            let at = x + 20. + width(22., &format!("{}", s.health));
-            self.label(
-                at,
-                y + 51.,
-                13.,
-                armor_color(r.armor_level),
-                &format!("+{}", r.armor),
-            );
-        }
-        // Supplies: kits and cells, and the heal in progress.
-        let mut sx = x + w + 12.;
+        // Under the bars: armour grade on the left, supplies on the right.
+        let grade = if armor_max > 0 {
+            format!(
+                "ARMOUR {}  {} / {}",
+                ["", "I", "II", "III"][r.armor_level.min(3) as usize],
+                r.armor,
+                armor_max
+            )
+        } else {
+            "NO ARMOUR".to_owned()
+        };
+        self.label(
+            bx,
+            y + 52.,
+            13.,
+            if armor_max > 0 {
+                armor_color(r.armor_level)
+            } else {
+                MUTED
+            },
+            &grade,
+        );
+        let mut sx = bx + bw;
         for (count, name) in [(r.cells, "CELL"), (r.kits, "KIT")] {
-            let text = format!("{count} {name}");
-            let tw = width(13., &text);
+            let text = format!("{count} {name}{}", if count == 1 { "" } else { "S" });
+            let tw = width(14., &text);
             sx -= tw;
             self.label(
                 sx,
-                y + 50.,
-                13.,
+                y + 51.,
+                14.,
                 if count > 0 { PAPER } else { MUTED },
                 &text,
             );
-            sx -= 16.;
+            sx -= 18.;
         }
         if r.kits + r.cells > 0 && r.healing == 0 && s.health < health_max {
-            let kw = self.keycap(sx - 30., y + 45., "G");
-            let _ = kw;
+            self.keycap(sx - 26., y + 46., "G");
         }
         if r.healing > 0 {
             let total = if r.heal_kind == royale::ITEM_KIT {
@@ -266,29 +301,30 @@ impl Hud<'_> {
                 120.
             };
             let cx = self.w * 0.5;
-            let cy = self.h * 0.64;
-            self.plate([cx - 110., cy - 6., 220., 40.], PANEL);
+            let cy = self.h * 0.62;
+            self.plate([cx - 130., cy - 8., 260., 50.], PANEL);
             let what = if r.heal_kind == royale::ITEM_KIT {
                 "USING KIT"
             } else {
                 "USING CELL"
             };
-            self.centered(cx, cy, 12., PAPER, what);
+            self.centered(cx, cy, 15., PAPER, what);
             self.bar(
-                [cx - 98., cy + 20., 196., 5.],
+                [cx - 114., cy + 27., 228., 6.],
                 1. - r.healing as f32 / total,
-                PAPER,
+                ACCENT,
             );
         }
     }
 
-    /// Two weapon slots and the blade, bottom right, ammo beside them.
+    /// Two weapon slots and the blade, bottom right, ammo above them.
     fn weapons(&mut self, s: &State) {
         let r = &s.royale;
         let held = s.weapon as usize;
-        let slot_w = 112.;
-        let y = self.h - 104.;
-        let right = self.w - 24.;
+        let slot_w = 136.;
+        let slot_h = 88.;
+        let y = self.h - 22. - slot_h;
+        let right = self.w - 28.;
         let guns: Vec<usize> = (0..8)
             .filter(|&i| i != FANG && s.inventory & (1 << i) != 0)
             .chain([FANG])
@@ -296,7 +332,7 @@ impl Hud<'_> {
         let mut x = right - slot_w * guns.len() as f32 - 6. * (guns.len() as f32 - 1.);
         for &id in &guns {
             let on = id == held;
-            self.plate([x, y, slot_w, 80.], if on { 0.82 } else { 0.45 });
+            self.plate([x, y, slot_w, slot_h], if on { 0.84 } else { 0.42 });
             let rarity = r.rarity[id].min(5) as usize;
             let tone = if id == FANG {
                 PAPER
@@ -304,24 +340,24 @@ impl Hud<'_> {
                 RARITY_COLORS[rarity]
             };
             self.shape(
-                [x, y + 77., slot_w, 3.],
+                [x, y + slot_h - 3., slot_w, 3.],
                 tone,
-                if on { 1. } else { 0.5 },
+                if on { 1. } else { 0.45 },
                 0,
                 0.,
             );
             self.shape(
-                [x + 16., y + 8., slot_w - 32., 40.],
+                [x + 18., y + 8., slot_w - 36., 46.],
                 PAPER,
-                if on { 1. } else { 0.5 },
+                if on { 1. } else { 0.42 },
                 16 + id as u32,
                 0.,
             );
             self.fit(
                 x + slot_w * 0.5,
-                y + 54.,
-                11.,
-                slot_w - 12.,
+                y + 60.,
+                14.,
+                slot_w - 14.,
                 if on { PAPER } else { MUTED },
                 NAMES[id],
             );
@@ -329,42 +365,124 @@ impl Hud<'_> {
         }
         // Ammo for the gun in hand.
         if held != FANG {
-            let y = y - 46.;
+            let y = y - 58.;
             let mag = if s.reload > 0 {
                 "--".to_owned()
             } else {
                 format!("{}", s.ammo)
             };
             let reserve = format!("/ {}", r.reserve);
-            let rw = width(15., &reserve);
-            self.label(right - rw, y + 16., 15., MUTED, &reserve);
-            let mw = width(34., &mag);
+            let rw = width(19., &reserve);
+            self.label(right - rw, y + 22., 19., MUTED, &reserve);
+            let mw = width(46., &mag);
             let low = s.reload == 0 && s.ammo * 4 <= s.capacity();
             self.label(
-                right - rw - 8. - mw,
+                right - rw - 10. - mw,
                 y,
-                34.,
+                46.,
                 if low { WARN } else { PAPER },
                 &mag,
             );
-            if s.reload > 0 {
-                self.label(
-                    right - rw - 8. - mw - width(12., "RELOADING") - 10.,
-                    y + 18.,
-                    12.,
-                    MUTED,
-                    "RELOADING",
-                );
+            let note = if s.reload > 0 {
+                Some(("RELOADING", MUTED))
             } else if s.ammo == 0 && r.reserve == 0 {
+                Some(("NO AMMO", WARN))
+            } else if s.ammo == 0 {
+                Some(("R  RELOAD", WARN))
+            } else {
+                None
+            };
+            if let Some((note, tone)) = note {
                 self.label(
-                    right - rw - 8. - mw - width(12., "NO AMMO") - 10.,
-                    y + 18.,
-                    12.,
-                    WARN,
-                    "NO AMMO",
+                    right - rw - 10. - mw - width(14., note) - 14.,
+                    y + 25.,
+                    14.,
+                    tone,
+                    note,
                 );
             }
         }
+    }
+
+    /// A heading strip across the top centre. Ticks every 15 degrees, the
+    /// cardinal points named, and a teal pip where the next zone lies.
+    fn compass(&mut self, s: &State) {
+        let cx = self.w * 0.5;
+        let y = 22.;
+        let half = 270.;
+        let span = 80_f32.to_radians();
+        self.plate([cx - half, y, half * 2., 38.], 0.5);
+        let heading = s.yaw.rem_euclid(TAU);
+        let place = |bearing: f32| -> Option<f32> {
+            let rel = (bearing - heading + PI).rem_euclid(TAU) - PI;
+            (rel.abs() <= span).then(|| cx + rel / span * (half - 16.))
+        };
+        for step in 0..24 {
+            let deg = step * 15;
+            let Some(x) = place((deg as f32).to_radians()) else {
+                continue;
+            };
+            let name = match deg {
+                0 => "N",
+                45 => "NE",
+                90 => "E",
+                135 => "SE",
+                180 => "S",
+                225 => "SW",
+                270 => "W",
+                315 => "NW",
+                _ => "",
+            };
+            if name.is_empty() {
+                self.shape([x - 0.75, y + 6., 1.5, 7.], PAPER, 0.45, 0, 0.);
+                let n = format!("{deg}");
+                self.centered(x, y + 17., 11., MUTED, &n);
+            } else {
+                self.shape([x - 1., y + 4., 2., 9.], PAPER, 0.9, 0, 0.);
+                self.centered(x, y + 15., 16., PAPER, name);
+            }
+        }
+        // The next zone, when you stand outside it.
+        let ring = s.royale.ring;
+        let [zx, zy, radius] = if ring.phase == 0 { ring.from } else { ring.to };
+        let (dx, dy) = (zx - s.body.x, zy - s.body.y);
+        if s.royale.drop == royale::DROP_NONE && dx * dx + dy * dy > radius * radius {
+            let bearing = atan2(dx, dy);
+            let rel = (bearing - heading + PI).rem_euclid(TAU) - PI;
+            let x = cx + rel.clamp(-span, span) / span * (half - 16.);
+            self.shape([x - 7., y + 30., 14., 14.], ACCENT, 1., 2, 0.);
+        }
+        // The reading under the centre.
+        let deg = (heading.to_degrees().round() as u32) % 360;
+        let n = format!("{deg:03}");
+        let w = width(14., &n) + 16.;
+        self.shape([cx - 1., y, 2., 8.], ACCENT, 1., 0, 0.);
+        self.plate([cx - w * 0.5, y + 40., w, 22.], 0.7);
+        self.centered(cx, y + 44., 14., PAPER, &n);
+    }
+
+    /// Where the last hit came from: a short bar on a ring round the
+    /// reticle, pointing at the shooter. The ring itself never points.
+    fn hits(&mut self, s: &State) {
+        let r = &s.royale;
+        if s.hurt >= 50 || s.health == 0 {
+            return;
+        }
+        let fade = 1. - s.hurt as f32 / 50.;
+        let who = r.last_hit_by as usize;
+        let Some(o) = r.rivals.get(who) else {
+            return;
+        };
+        if r.ring_hurt > 0 {
+            return;
+        }
+        let rel = atan2(o.x - s.body.x, o.y - s.body.y) - s.yaw;
+        let (sn, cs) = (sin(rel), cos(rel));
+        let (cx, cy) = (self.w * 0.5, self.h * 0.5);
+        let radius = 150.;
+        let x = cx + sn * radius;
+        let y = cy - cs * radius;
+        self.shape([x - 46., y - 5., 92., 10.], WARN, 0.85 * fade, 0, rel);
     }
 
     /// What is under the reticle and how to take it.
@@ -389,32 +507,32 @@ impl Hud<'_> {
         };
         let cx = self.w * 0.5;
         let y = self.h * 0.57;
-        let w = 40.
-            + width(15., &name)
+        let w = 44.
+            + width(19., &name)
             + if grade.is_empty() {
                 0.
             } else {
-                width(11., grade) + 14.
+                width(13., grade) + 16.
             }
-            + 24.;
+            + 26.;
         let x = cx - w * 0.5;
-        self.plate([x, y, w, 40.], 0.72);
+        self.plate([x, y, w, 46.], 0.74);
         self.shape(
-            [x, y + 37., w, 3.],
+            [x, y + 43., w, 3.],
             RARITY_COLORS[l.rarity.min(5) as usize],
             1.,
             0,
             0.,
         );
-        let kw = self.keycap(x + 7., y + 7., "F");
-        let mut tx = x + 7. + kw + 10.;
-        self.label(tx, y + 12., 15., PAPER, &name);
-        tx += width(15., &name) + 14.;
+        let kw = self.keycap(x + 9., y + 10., "F");
+        let mut tx = x + 9. + kw + 12.;
+        self.label(tx, y + 12., 19., PAPER, &name);
+        tx += width(19., &name) + 16.;
         if !grade.is_empty() {
             self.label(
                 tx,
-                y + 15.,
-                11.,
+                y + 17.,
+                13.,
                 RARITY_COLORS[l.rarity.min(5) as usize],
                 grade,
             );
@@ -446,12 +564,12 @@ impl Hud<'_> {
             )
         };
         let cx = self.w * 0.5;
-        let y = 140.;
-        let w = width(20., title).max(width(12., &sub)) + 64.;
-        self.plate([cx - w * 0.5, y, w, 62.], 0.7 * fade);
-        self.shape([cx - w * 0.5, y, w, 2.], ACCENT, fade, 0, 0.);
-        self.centered(cx, y + 12., 20., PAPER, title);
-        self.centered(cx, y + 39., 12., MUTED, &sub);
+        let y = 150.;
+        let w = width(26., title).max(width(15., &sub)) + 80.;
+        self.plate([cx - w * 0.5, y, w, 76.], 0.72 * fade);
+        self.shape([cx - w * 0.5, y, w, 3.], ACCENT, fade, 0, 0.);
+        self.centered(cx, y + 14., 26., PAPER, title);
+        self.centered(cx, y + 49., 15., MUTED, &sub);
     }
 
     /// Riding and falling: where you are and how to get off.
