@@ -28,7 +28,7 @@ pub(super) const WARN: u32 = 0xF0644F;
 
 const PANEL: f32 = 0.62;
 
-fn clock(seconds: u32) -> String {
+pub(super) fn clock(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 

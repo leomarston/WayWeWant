@@ -9,6 +9,10 @@ const LABEL_SCALE: f32 = 0.022;
 const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
 const WATER: u32 = 0x2AC2E5;
 const BRIDGE: u32 = 0xFFDB8B;
+/// The royale's one accent, shared with its HUD.
+const ZONE: u32 = 0x38C9C0;
+/// Ground outside the circle, as the HUD marks the burn.
+const WARN: u32 = 0xF0644F;
 
 // The 5, 20 and 30 round schedules repeat every 60 rounds. Ask the
 // director which boss actually owns each slot, including shared rounds.
@@ -93,7 +97,7 @@ impl Hud<'_> {
         self.tag(
             left + span - 93.,
             top - 61.,
-            GOLD,
+            if s.royale.on { ZONE } else { GOLD },
             if TOUCH {
                 "TAP TO CLOSE"
             } else {
@@ -102,11 +106,19 @@ impl Hud<'_> {
         );
         if !stacked {
             let paused = if s.royale.on {
-                "MATCH PAUSED"
+                let ring = s.royale.ring;
+                let clock = super::royale::clock;
+                if ring.phase == 0 {
+                    "MATCH PAUSED".to_string()
+                } else if ring.closing() {
+                    format!("ZONE {} CLOSING  {}", ring.phase, clock(ring.countdown()))
+                } else {
+                    format!("ZONE {} CLOSES IN  {}", ring.phase, clock(ring.countdown()))
+                }
             } else {
-                "RUN PAUSED"
+                "RUN PAUSED".to_string()
             };
-            self.label(left + 288., top - 45., 17., COOL, paused);
+            self.label(left + 288., top - 45., 17., COOL, &paused);
         }
         // North and the scale belong to the frame. No point in the playable
         // area can draw over them, even on the narrow layout.
@@ -127,6 +139,7 @@ impl Hud<'_> {
         if s.royale.on {
             self.zones(chart, s);
             self.pins(chart, s);
+            self.royale_key(chart);
             return;
         }
         self.court(chart, s);
@@ -229,28 +242,103 @@ impl Hud<'_> {
     /// drop, the carrier's line across the basin.
     fn zones(&mut self, c: Chart, s: &State) {
         let r = &s.royale;
+        // Only the part of a circle over the basin is printed; the frame
+        // clips the rest, the way a paper map ends at its edge.
+        let inside = |[u, v]: [f32; 2]| {
+            u >= c.left && u <= c.left + c.side && v >= c.top && v <= c.top + c.side
+        };
         let circle = |hud: &mut Self, [x, y, radius]: [f32; 3], thick: f32, color: u32| {
             if radius < 0.5 {
                 return;
             }
-            let n = 96;
+            let n = 192;
             let mut prev = c.pin([x + radius, y]);
             for i in 1..=n {
                 let (sn, cs) = sin_cos(i as f32 / n as f32 * std::f32::consts::TAU);
                 let next = c.pin([x + cs * radius, y + sn * radius]);
-                hud.line(prev, next, thick, color);
+                if inside(prev) && inside(next) {
+                    hud.line(prev, next, thick + 3., INK);
+                    hud.line(prev, next, thick, color);
+                }
                 prev = next;
             }
         };
         if r.drop == crate::royale::DROP_RIDE {
+            // The carrier's line, with an arrowhead at its end and the
+            // carrier's place on it now.
             let [sx, sy, ex, ey] = r.path;
-            self.line(c.pin([sx, sy]), c.pin([ex, ey]), 3., WHITE);
+            let (a, b) = (c.pin([sx, sy]), c.pin([ex, ey]));
+            for (w, color) in [(6., INK), (3., WHITE)] {
+                self.line(a, b, w, color);
+            }
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let d = sqrt(dx * dx + dy * dy).max(1.);
+            let (ux, uy) = (dx / d, dy / d);
+            for side in [-1., 1.] {
+                self.line(b, [b[0] - ux * 16. - uy * side * 9., b[1] - uy * 16. + ux * side * 9.], 3., WHITE);
+            }
+            let at = s.carrier();
+            let [u, v] = c.pin([at[0], at[1]]);
+            self.mark(u, v, 20., INK, 2);
+            self.mark(u, v, 15., WHITE, 2);
         }
         if r.ring.phase > 0 {
-            circle(self, r.ring.now(), 3., 0x38C9C0);
+            // Tint the ground outside the circle now: that is where the burn is.
+            let [x, y, radius] = r.ring.now();
+            let rows = 160;
+            let step = c.side / rows as f32;
+            for row in 0..rows {
+                let v = c.top + (row as f32 + 0.5) * step;
+                // Back from chart space to the basin's north coordinate.
+                let wy = 860. - (v - c.top) * 1000. / c.side;
+                let dy = wy - y;
+                let (a, b) = if dy.abs() < radius {
+                    let half = sqrt(radius * radius - dy * dy);
+                    (c.pin([x - half, wy])[0], c.pin([x + half, wy])[0])
+                } else {
+                    (c.left + c.side, c.left + c.side)
+                };
+                let (a, b) = (a.clamp(c.left, c.left + c.side), b.clamp(c.left, c.left + c.side));
+                let top = v - step * 0.5;
+                if a > c.left {
+                    self.shape([c.left, top, a - c.left, step], WARN, 0.3, 0, 0.);
+                }
+                if b < c.left + c.side {
+                    self.shape([b, top, c.left + c.side - b, step], WARN, 0.3, 0, 0.);
+                }
+            }
+            circle(self, r.ring.now(), 3., ZONE);
             circle(self, r.ring.to, 2., WHITE);
         } else {
-            circle(self, r.ring.from, 2., 0x38C9C0);
+            circle(self, r.ring.from, 2., ZONE);
+        }
+    }
+
+    fn royale_key(&mut self, c: Chart) {
+        let y = c.top + c.side + 26.;
+        let names = ["YOU", "ZONE", "NEXT ZONE", "LAUNCH", "LIFT", "BRIDGE"];
+        let length: f32 = names.iter().map(|name| 1.56 + width(1., name)).sum();
+        let size = 16_f32.min(c.side / (length + 5.));
+        let gap = (c.side - length * size) / names.len() as f32;
+        let mut x = c.left + gap * 0.5 + 0.63 * size;
+        for (i, name) in names.into_iter().enumerate() {
+            match i {
+                0 => self.mark(x, y, 17., CYAN, 4),
+                1 | 2 => {
+                    let color = if i == 1 { ZONE } else { WHITE };
+                    self.line([x - 9., y], [x + 9., y], 3., color);
+                }
+                3 => self.mark(x, y, 12., GREEN, 2),
+                4 => self.mark(x, y, 18., CYAN, LIFT),
+                _ => {
+                    self.line([x - 8., y], [x + 8., y], 3., BRIDGE);
+                    for u in [x - 8., x + 8.] {
+                        self.mark(u, y, 7., BRIDGE, 0);
+                    }
+                }
+            }
+            self.label(x + 0.93 * size, y - size * 0.5, size, WHITE, name);
+            x += 1.56 * size + width(size, name) + gap;
         }
     }
 
