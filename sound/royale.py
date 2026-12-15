@@ -113,6 +113,64 @@ def distant():
     save("volley", outdoors(t, rng, np.tanh(volley), lags) * rise, .5)
 
 
+def guns():
+    """Close gunshots in layers: the action, the report, the body, the field.
+
+    Each keeps a trace of its arsenal piece (an arc's crackle, a flare's
+    hiss, a prism's glassy edge) under a grounded, weighty report.
+    """
+    rng = np.random.default_rng(6060)
+
+    def shot(seconds, *, crack, low, decay, hz, weight, mech, tail, lags, extra=None):
+        t = clock(seconds)
+        pad = lambda x: np.pad(x, (0, max(0, t.size - x.size)))[:t.size]
+        # Muzzle: a very short broadband snap, then the crack band.
+        snap = band(t, rng, 1800, 12000) * env(t, .0025, .00004)
+        report = band(t, rng, crack[0], crack[1]) * env(t, .012, .0001)
+        # Body: the pressure wave felt in the chest, pitched by the gun.
+        body = bend(t, hz, low, .012) * env(t, decay, .0004)
+        punch = band(t, rng, 60, 700) * env(t, decay * .7, .0003)
+        dry = np.tanh(1.2 * snap + .9 * report + weight * (body + .6 * punch))
+        dry += mech * pad(take("latch", 1.35, low=900))[:t.size] * .5
+        if extra is not None:
+            dry += extra(t)
+        field = outdoors(t, rng, dry, lags)
+        return dry + tail * (field - dry)
+
+    near = [(.13, .3), (.29, .17), (.52, .09)]
+    wide = [(.17, .36), (.38, .2), (.7, .11)]
+    rise = lambda x: x * np.minimum(np.arange(x.size) / 24, 1)
+
+    # Sidearm on full auto: light, quick, a bright crack and a short field.
+    save("gun-0", rise(shot(.7, crack=(900, 7000), low=90, decay=.03, hz=260, weight=1.,
+                            mech=.5, tail=.55, lags=near)), .6)
+    # Carbine with an arc trace: a fuller crack and a thin electric fizz.
+    fizz = lambda t: .22 * band(t, rng, 2500, 9000) * np.abs(band(t, rng, 40, 300)) * env(t, .05, .002)
+    save("gun-1", rise(shot(.95, crack=(700, 6200), low=70, decay=.045, hz=230, weight=1.2,
+                            mech=.35, tail=.7, lags=wide, extra=fizz)), .62)
+    # Flare launcher: a deep pop, propellant hiss, a heavy field.
+    hiss = lambda t: .35 * band(t, rng, 1500, 7000) * env(t, .12, .01)
+    save("gun-2", rise(shot(1.1, crack=(300, 3200), low=50, decay=.08, hz=170, weight=1.5,
+                            mech=.25, tail=.8, lags=wide, extra=hiss)), .64)
+    # Prism marksman rifle: the hardest crack, a glassy edge, a long field.
+    glass = lambda t: .18 * ring(t, [(3190, .5), (4410, .35), (6130, .2)], .03)
+    save("gun-3", rise(shot(1.2, crack=(1100, 9000), low=60, decay=.05, hz=240, weight=1.25,
+                            mech=.3, tail=.9, lags=wide, extra=glass)), .64)
+    # Pulse rifle: two quick reports on one pull.
+    one = shot(.85, crack=(800, 6800), low=80, decay=.03, hz=250, weight=1.,
+               mech=.0, tail=.6, lags=near)
+    save("gun-4", rise(one + .7 * delay(one, .055)), .6)
+    # Ember shotgun: a wide, low blast with a spray of pellets in it.
+    spray = lambda t: .3 * sum(delay(band(t, rng, 1400, 7500) * env(t, .004), lag)
+                               for lag in rng.uniform(.001, .012, 9))
+    save("gun-5", rise(shot(1.1, crack=(400, 4200), low=48, decay=.09, hz=190, weight=1.7,
+                            mech=.4, tail=.8, lags=wide, extra=spray)), .66)
+    # Breacher: the heaviest blast, a ground shock, a long roll.
+    shock = lambda t: .5 * bend(t, 70, 32, .05) * env(t, .2, .004)
+    save("gun-7", rise(shot(1.4, crack=(300, 3600), low=42, decay=.11, hz=150, weight=1.8,
+                            mech=.2, tail=.9, lags=wide, extra=shock)), .66)
+
+
 def ring_cues():
     rng = np.random.default_rng(5512)
     t = clock(2.4)
@@ -220,6 +278,7 @@ def handling():
 if __name__ == "__main__":
     markers()
     struck()
+    guns()
     distant()
     ring_cues()
     flight()

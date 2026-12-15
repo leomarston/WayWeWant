@@ -114,8 +114,12 @@ impl Game for TheGame {
             return;
         }
         if time != s.time {
-            // The royale answers hits with its own marks.
-            mix.tick(shot, hit && !s.royale.on, reload, &s);
+            // The royale answers hits with its own marks and fires its own reports.
+            mix.tick(shot && !s.royale.on, hit && !s.royale.on, reload, &s);
+            let bit = audio::SHOT_BITS.get(s.weapon as usize).copied().unwrap_or(0);
+            if s.royale.on && (shot || s.events & bit != 0) {
+                mix.royale_shot(s.weapon as usize);
+            }
         }
         mix.events(audio::cues(&s, time != s.time), s.body.mode());
         mix.royale(&s);

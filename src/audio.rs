@@ -2,9 +2,10 @@
 
 mod arsenal;
 mod cues;
+pub(crate) use cues::SHOT_BITS;
 mod score;
 
-use cues::{AMBIENT, BURN, CARRIER, CUES, FREEFALL, HIT, ROYALE, SHOT};
+use cues::{AMBIENT, BURN, CARRIER, CUES, FREEFALL, GUNS, HIT, ROYALE, SHOT};
 use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
 use exact_game_core::{Present, Registration, World};
 
@@ -108,6 +109,15 @@ impl<'w> Mix<'w> {
         }
         if let Some((name, speed)) = s.horde.titan_cue() {
             self.play(name, 1., speed);
+        }
+    }
+
+    /// The royale's own gun reports, in place of the arsenal's originals.
+    pub(crate) fn royale_shot(&self, weapon: usize) {
+        let variation =
+            ((self.world.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
+        if let Some(&name) = GUNS.get(weapon).filter(|n| !n.is_empty()) {
+            self.play(name, 1., 1.0 + variation * 0.5);
         }
     }
 
@@ -232,6 +242,8 @@ fn beds(s: &crate::State) -> [(&'static str, f32); 3] {
 pub(crate) fn cues(s: &crate::State, advanced: bool) -> u32 {
     let mut bits = s.events;
     if s.royale.on {
+        // Gun reports come from the royale's own set.
+        bits &= !SHOT_BITS.iter().fold(0, |a, b| a | b);
         // In the royale nothing sounds an alarm when a crew attacks, and being
         // hit has its own body blows. The ring's burn is its own bed.
         bits &= !(1 << 9 | 1 << 13 | 1 << 31);
