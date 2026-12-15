@@ -114,9 +114,11 @@ impl Game for TheGame {
             return;
         }
         if time != s.time {
-            mix.tick(shot, hit, reload, &s);
+            // The royale answers hits with its own marks.
+            mix.tick(shot, hit && !s.royale.on, reload, &s);
         }
         mix.events(audio::cues(&s, time != s.time), s.body.mode());
+        mix.royale(&s);
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p, &w.resource::<State>());

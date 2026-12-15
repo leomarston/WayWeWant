@@ -24,6 +24,25 @@ pub const FEED: usize = 5;
 /// Horde bodies reserved for nearby rivals. The rest are wildlife.
 pub const RIVAL_SLOTS: usize = 16;
 
+// Sound cues the royale raises, read by the mixer after each tick.
+pub const SFX_MARK: u32 = 1;
+pub const SFX_MARK_ARMOR: u32 = 1 << 1;
+pub const SFX_ELIM: u32 = 1 << 2;
+pub const SFX_PLATE_BREAK: u32 = 1 << 3;
+pub const SFX_DISTANT: u32 = 1 << 4;
+pub const SFX_VOLLEY: u32 = 1 << 5;
+pub const SFX_ZONE: u32 = 1 << 6;
+pub const SFX_LEAP: u32 = 1 << 7;
+pub const SFX_CANOPY: u32 = 1 << 8;
+pub const SFX_TAKE_GUN: u32 = 1 << 9;
+pub const SFX_TAKE_AMMO: u32 = 1 << 10;
+pub const SFX_TAKE_ARMOR: u32 = 1 << 11;
+pub const SFX_TAKE_HEAL: u32 = 1 << 12;
+pub const SFX_HEAL: u32 = 1 << 13;
+pub const SFX_STRUCK: u32 = 1 << 14;
+pub const SFX_STRUCK_ARMOR: u32 = 1 << 15;
+
+
 pub const PHASE_FLIGHT: u8 = 1;
 pub const PHASE_LIVE: u8 = 2;
 pub const PHASE_OVER: u8 = 3;
@@ -208,6 +227,12 @@ pub struct Royale {
     pub ring_hurt: u32,
     pub banner: u32,
     pub seed: u32,
+    /// Royale sound cues raised this tick, one bit per `SFX_*`.
+    pub sfx: u32,
+    /// Loudness of this tick's far gunfire, 0 to 255.
+    pub far: u8,
+    /// Ticks until far gunfire may be heard again.
+    pub far_quiet: u8,
 }
 
 impl Default for Royale {
@@ -242,6 +267,9 @@ impl Default for Royale {
             ring_hurt: 0,
             banner: 0,
             seed: 0,
+            sfx: 0,
+            far: 0,
+            far_quiet: 0,
         }
     }
 }
@@ -521,6 +549,7 @@ impl Royale {
             self.banner = 240;
         } else if self.ring.clock == hold {
             self.banner = 240;
+            self.sfx |= SFX_ZONE;
         }
     }
 }
@@ -590,6 +619,7 @@ impl State {
         r.clock = r.clock.wrapping_add(1);
         r.flight = r.flight.saturating_add(1);
         r.banner = r.banner.saturating_sub(1);
+        r.far_quiet = r.far_quiet.saturating_sub(1);
         for line in &mut r.feed {
             line.age = line.age.saturating_add(1);
         }
@@ -611,6 +641,26 @@ impl State {
         }
     }
 
+    /// Mark the player's own hits on rivals as they land: armour or flesh.
+    pub(crate) fn royale_marks(&mut self, before: &[u32; RIVAL_SLOTS]) {
+        for (k, &was) in before.iter().enumerate() {
+            let now = self.horde.bots[k].hp;
+            if now >= was {
+                continue;
+            }
+            let armored = self
+                .royale
+                .rivals
+                .iter()
+                .any(|r| r.alive && r.slot as usize == k + 1 && r.armor > 0);
+            self.royale.sfx |= if armored { SFX_MARK_ARMOR } else { SFX_MARK };
+        }
+        if self.royale.sfx & (SFX_MARK | SFX_MARK_ARMOR) == 0 {
+            // Wildlife and anything else answers with the plain tick.
+            self.royale.sfx |= SFX_MARK;
+        }
+    }
+
     /// Ride the carrier, fall, then glide. Returns true while airborne in the drop.
     pub(crate) fn drop_step(&mut self, input: &Input) -> bool {
         let c = input.player(Player(0));
@@ -629,7 +679,7 @@ impl State {
                     self.royale.drop = DROP_FALL;
                     self.royale.phase = PHASE_LIVE;
                     self.royale.clock = 0;
-                    self.events |= 1;
+                    self.royale.sfx |= SFX_LEAP;
                 }
                 true
             }
@@ -663,7 +713,7 @@ impl State {
                 let ground = landing(x, y, self.body.z);
                 if !gliding && z - ground < 55. {
                     self.royale.drop = DROP_GLIDE;
-                    self.events |= 16;
+                    self.royale.sfx |= SFX_CANOPY;
                 }
                 if z <= ground + 0.05 {
                     let (yaw, pitch) = (self.yaw, self.pitch);
@@ -882,6 +932,7 @@ impl State {
         if self.royale.rivals[j].foe == 0 {
             self.royale.rivals[j].foe = i as u8 + 1;
         }
+        self.far_fire(i, h);
         // Accuracy at range: about half the shots land.
         if (h >> 8) % 100 >= 45 {
             return;
@@ -889,6 +940,23 @@ impl State {
         let dps = remote_dps(r.gun, r.rarity, r.skill);
         let amount = (dps * 0.25 * 0.5) as u32;
         self.hurt_rival(j, amount.max(1), i as u8, r.gun);
+    }
+
+    /// A fight away from the player is heard as far gunfire: a single burst,
+    /// or a longer exchange, quieter with distance and never back to back.
+    fn far_fire(&mut self, i: usize, h: u32) {
+        let r = self.royale.rivals[i];
+        if r.slot > 0 || r.gun == 6 || self.royale.far_quiet > 0 || self.royale.drop == DROP_RIDE {
+            return;
+        }
+        let d = self.distance([r.x, r.y]);
+        if !(60. ..600.).contains(&d) || (h >> 4) % 100 >= 55 {
+            return;
+        }
+        let near = 1. - (d - 60.) / 540.;
+        self.royale.far = (40. + 215. * near * near) as u8;
+        self.royale.sfx |= if (h >> 12) % 3 == 0 { SFX_VOLLEY } else { SFX_DISTANT };
+        self.royale.far_quiet = 70 + ((h >> 20) % 110) as u8;
     }
 
     /// Apply damage to a rival wherever it is simulated.
@@ -1078,7 +1146,7 @@ impl State {
             self.health = self.health.saturating_sub(dps);
             self.royale.ring_hurt = 30;
             self.hurt = 0;
-            self.events |= 512;
+            self.royale.sfx |= SFX_STRUCK;
             if self.health == 0 {
                 self.royale.last_hit_by = BY_RING;
             }
@@ -1105,6 +1173,13 @@ impl State {
         }
         let soak = self.royale.armor.min(damage);
         self.royale.armor -= soak;
+        self.royale.sfx |= if soak > 0 && self.royale.armor == 0 {
+            SFX_PLATE_BREAK
+        } else if soak > 0 {
+            SFX_STRUCK_ARMOR
+        } else {
+            SFX_STRUCK
+        };
         // Remember the closest alert crew as the attacker.
         let mut best = f32::MAX;
         for (i, r) in self.royale.rivals.iter().enumerate() {
@@ -1127,7 +1202,6 @@ impl State {
             if r.healing == 0 {
                 let amount = if r.heal_kind == ITEM_KIT { 75 } else { 25 };
                 self.health = (self.health + amount).min(top);
-                self.events |= 128;
             }
             return;
         }
@@ -1138,10 +1212,12 @@ impl State {
             r.kits -= 1;
             r.heal_kind = ITEM_KIT;
             r.healing = 300;
+            r.sfx |= SFX_HEAL;
         } else if r.cells > 0 {
             r.cells -= 1;
             r.heal_kind = ITEM_CELL;
             r.healing = 120;
+            r.sfx |= SFX_HEAL;
         }
     }
 
@@ -1185,7 +1261,12 @@ impl State {
         }
         let l = self.royale.loot[i];
         self.royale.loot[i].taken = true;
-        self.events |= 64;
+        self.royale.sfx |= match l.kind {
+            ITEM_WEAPON => SFX_TAKE_GUN,
+            ITEM_AMMO => SFX_TAKE_AMMO,
+            ITEM_ARMOR => SFX_TAKE_ARMOR,
+            _ => SFX_TAKE_HEAL,
+        };
         match l.kind {
             ITEM_WEAPON => {
                 let id = l.value as usize;

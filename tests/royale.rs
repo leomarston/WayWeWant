@@ -198,3 +198,49 @@ fn landing_detail() {
         }
     }
 }
+
+#[test]
+fn the_match_raises_its_own_sounds() {
+    // Standing still after landing is often fatal, so listen across a few
+    // matches: between them the ring must move and far fights be heard.
+    let mut heard = 0u32;
+    let mut far = 0u32;
+    let mut ticks = 0u32;
+    for seed in [SEED, 7, 1234, 99, 4242] {
+        let mut sim = Sim::new::<TheGame>(Args::default(), seed, IDENTITY).unwrap();
+        let mut listen = |sim: &mut Sim| {
+            sim.step(1);
+            let s = state(sim);
+            heard |= s.royale.sfx;
+            if s.royale.sfx & (royale::SFX_DISTANT | royale::SFX_VOLLEY) != 0 {
+                far += 1;
+                assert!(s.royale.far >= 40);
+            }
+            s.health > 0
+        };
+        for _ in 0..200 {
+            listen(&mut sim);
+        }
+        input(&mut sim, InputKind::Pressed("jump".into()));
+        listen(&mut sim);
+        input(&mut sim, InputKind::Released("jump".into()));
+        for _ in 0..(3 * 60 * 60) {
+            ticks += 1;
+            if !listen(&mut sim) {
+                break;
+            }
+        }
+    }
+    for (bit, what) in [
+        (royale::SFX_LEAP, "the leap"),
+        (royale::SFX_CANOPY, "the canopy"),
+        (royale::SFX_ZONE, "the ring moving"),
+    ] {
+        assert!(heard & bit != 0, "missing {what}");
+    }
+    // Far fights are heard, but spaced out rather than at every exchange:
+    // never more than about once a second on average.
+    eprintln!("far gunfire {far} times in {ticks} ticks");
+    assert!(far > 3, "far gunfire heard {far} times");
+    assert!(far * 60 < ticks, "far gunfire heard {far} times in {ticks} ticks");
+}

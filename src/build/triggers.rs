@@ -240,7 +240,11 @@ impl State {
                 self.has(12) && self.distance([b.x, b.y]) < 6. && (self.body.z - b.z).abs() < 6.;
             self.credit(value + 5 * u32::from(close));
             self.kills = self.kills.saturating_add(1);
-            self.events |= 256;
+            if self.royale.on {
+                self.royale.sfx |= crate::royale::SFX_ELIM;
+            } else {
+                self.events |= 256;
+            }
             let burst = self.effect(b.center(), 2, b.max_hp);
             if b.burn > 0 {
                 burst.element = 2;

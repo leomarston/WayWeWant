@@ -4,7 +4,7 @@ mod arsenal;
 mod cues;
 mod score;
 
-use cues::{AMBIENT, CUES, HIT, SHOT};
+use cues::{AMBIENT, BURN, CARRIER, CUES, FREEFALL, HIT, ROYALE, SHOT};
 use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
 use exact_game_core::{Present, Registration, World};
 
@@ -111,6 +111,33 @@ impl<'w> Mix<'w> {
         }
     }
 
+    /// The royale's own cues. Hit ticks stay dry and level; far gunfire
+    /// carries its loudness and drops a little in pitch with distance.
+    pub(crate) fn royale(&self, s: &crate::State) {
+        let code = s.royale.sfx;
+        if code == 0 {
+            return;
+        }
+        let variation =
+            ((self.world.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
+        for (bit, &name) in ROYALE.iter().enumerate() {
+            if code & (1 << bit) == 0 {
+                continue;
+            }
+            let (gain, rate) = match name {
+                "distant" | "volley" => {
+                    let near = f32::from(s.royale.far) / 255.;
+                    (0.25 + 0.75 * near, 0.9 + 0.1 * near + variation * 0.6)
+                }
+                "mark" | "mark-armor" => (0.8, 1.0 + variation * 0.3),
+                "struck" | "struck-armor" => (0.9, 1.0 + variation),
+                "take-gun" | "take-ammo" | "take-armor" | "take-heal" => (0.9, 1.0 + variation),
+                _ => (1.0, 1.0),
+            };
+            self.play(name, gain, rate);
+        }
+    }
+
     /// Play at most one of each event per tick, even during a chain reaction.
     pub(crate) fn events(&self, code: u32, mode: &str) {
         if code == 0 {
@@ -158,13 +185,57 @@ pub fn present(p: &mut Present, s: &crate::State) {
             out.instance(name)
                 .look(Voice::new(SoundId::named(name)).gain(gain));
         }
+        for (name, gain) in beds(s) {
+            if gain > 0. {
+                out.instance(name)
+                    .look(Voice::new(SoundId::named(name)).gain(gain));
+            }
+        }
     });
+}
+
+/// The royale's steady beds: the carrier under the rider, the wind of the
+/// fall (softer under canopy), and the storm while standing outside the ring.
+fn beds(s: &crate::State) -> [(&'static str, f32); 3] {
+    use crate::royale::{DROP_FALL, DROP_GLIDE, DROP_NONE, DROP_RIDE, PHASE_OVER};
+    let r = &s.royale;
+    if !r.on || s.health == 0 || s.paused {
+        return [(CARRIER, 0.), (FREEFALL, 0.), (BURN, 0.)];
+    }
+    let carrier = if r.drop == DROP_RIDE {
+        0.85
+    } else if r.drop != DROP_NONE {
+        // The airship pulls away overhead after the jump.
+        0.85 * (1. - r.clock.min(150) as f32 / 150.)
+    } else {
+        0.
+    };
+    let fall = match r.drop {
+        DROP_FALL => 0.9,
+        DROP_GLIDE => 0.4,
+        _ => 0.,
+    };
+    let burn = if r.drop == DROP_NONE
+        && r.phase != PHASE_OVER
+        && r.ring.phase > 0
+        && r.ring.outside(s.body.x, s.body.y)
+    {
+        0.7
+    } else {
+        0.
+    };
+    [(CARRIER, carrier), (FREEFALL, fall), (BURN, burn)]
 }
 
 /// The active cast carries its original element across shop swaps. Only the
 /// first live frame of a gravity field starts its long inward sweep.
 pub(crate) fn cues(s: &crate::State, advanced: bool) -> u32 {
     let mut bits = s.events;
+    if s.royale.on {
+        // In the royale nothing sounds an alarm when a crew attacks, and being
+        // hit has its own body blows. The ring's burn is its own bed.
+        bits &= !(1 << 9 | 1 << 13 | 1 << 31);
+    }
     if bits & (1 << 20) != 0 {
         bits &= !(1 << 20);
         bits |= 1 << (19 + s.cast.kind);

@@ -452,6 +452,7 @@ impl State {
     }
     pub fn step(&mut self, input: &Input) -> (bool, bool) {
         let c = input.player(Player(0));
+        self.royale.sfx = 0;
         self.preferences_input(input);
         if self.health == 0 {
             self.events = 0;
@@ -574,7 +575,12 @@ impl State {
         }
         self.take_damage(damage);
         let fire = self.health > 0 && self.animate(input);
+        let marks: [u32; crate::royale::RIVAL_SLOTS] =
+            std::array::from_fn(|k| self.horde.bots[k].hp);
         let hit = fire && self.attack();
+        if hit && self.royale.on {
+            self.royale_marks(&marks);
+        }
         if self.health > 0 && self.horde.alert(&self.body) {
             self.events |= 1 << 31;
         }

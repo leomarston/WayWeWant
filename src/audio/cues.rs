@@ -39,6 +39,31 @@ pub const CUES: [&str; 32] = [
     "incoming",
 ];
 
+// Royale cues follow the `royale::SFX_*` bits from least to most significant.
+pub const ROYALE: [&str; 16] = [
+    "mark",
+    "mark-armor",
+    "elim",
+    "plate-break",
+    "distant",
+    "volley",
+    "zone",
+    "leap",
+    "canopy",
+    "take-gun",
+    "take-ammo",
+    "take-armor",
+    "take-heal",
+    "heal",
+    "struck",
+    "struck-armor",
+];
+
+/// Royale beds: the carrier ride, the fall, and the storm outside the ring.
+pub const CARRIER: &str = "carrier";
+pub const FREEFALL: &str = "freefall";
+pub const BURN: &str = "burn";
+
 const TITANS: [&str; 12] = [
     "pistons", "seismic", "grind", "rift", "reentry", "starfall", "vacuum", "crush", "choir",
     "sweep", "verdict", "decree",
@@ -73,4 +98,6 @@ pub fn names() -> impl Iterator<Item = &'static str> {
     .chain(CUES)
     .chain(TITANS)
     .chain(RELOADS.into_iter().flatten().copied())
+    .chain(ROYALE)
+    .chain([CARRIER, FREEFALL, BURN])
 }
