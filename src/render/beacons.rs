@@ -14,6 +14,7 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
     }
     let p = s.body;
     let clock = s.time as f32 / 60.;
+    carrier(s, meshes);
     // Loot sits on the floor with a thin upright mark in its rarity colour.
     // Higher grades stand taller so they read across a room.
     for (i, l) in s.royale.loot.iter().enumerate() {
@@ -100,3 +101,33 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
         prev = Some(at);
     }
 }
+
+/// The carrier: the basin's own courier airship, scaled up, flying the line.
+/// Riders wait on the stern rail under it, and it flies on after they jump.
+fn carrier(s: &State, meshes: &mut [Vec<Item>]) {
+    let r = &s.royale;
+    if r.progress() >= 1. {
+        return;
+    }
+    let at = s.carrier();
+    let [sx, sy, ex, ey] = r.path;
+    let yaw = exact_game_core::math::atan2(ex - sx, ey - sy);
+    let (sn, cs) = sin_cos(yaw);
+    // The mesh runs 25 units nose to tail along its local x, with the
+    // cabin hanging to 9.5 under the envelope's centre. The rider waits on
+    // the open stern rail, just behind and under the cabin, so the hull
+    // fills the sky ahead and the basin stays in view below.
+    let size = 2.;
+    let ahead = 10.5 * size;
+    let item = Item::place(
+        COURIER,
+        [at[0] + sn * ahead, at[1] + cs * ahead, at[2] + 10.2 * size],
+        [size; 3],
+        // The model's nose points along its local x axis.
+        yaw - std::f32::consts::FRAC_PI_2,
+        0.,
+    );
+    meshes[COURIER].push(item);
+}
+
+const COURIER: usize = 74;
