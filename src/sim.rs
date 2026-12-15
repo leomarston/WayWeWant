@@ -109,6 +109,7 @@ pub struct State {
     pub deploy: u32,
     double_tap: u32,
     burst: bool,
+    pub royale: crate::royale::Royale,
 }
 impl Default for State {
     fn default() -> Self {
@@ -182,6 +183,7 @@ impl Default for State {
             deploy: 0,
             double_tap: 0,
             burst: false,
+            royale: Default::default(),
         }
     }
 }
@@ -403,6 +405,39 @@ impl State {
             self.effect([p.x, p.y, world::water(p.x, p.y).unwrap_or(p.z)], 3, 0);
         }
     }
+    pub(crate) fn set_stock(&mut self, id: usize, ammo: u32) {
+        if id == self.weapon as usize {
+            self.ammo = ammo;
+        }
+        self.stock[id] = ammo;
+    }
+    pub(crate) fn capacity_of(&mut self, id: usize) -> u32 {
+        let held = self.weapon;
+        self.weapon = id as u32;
+        let c = self.capacity();
+        self.weapon = held;
+        c
+    }
+    /// Turn the view without moving the body: used while riding and falling.
+    fn look_only(&mut self, input: &Input) {
+        let c = input.player(Player(0));
+        let [mut dx, mut dy] = c.axis("look");
+        let sensitivity = f32::from(self.prefs.sensitivity) / 100.;
+        dx *= sensitivity;
+        dy *= if self.prefs.invert != 0 {
+            -sensitivity
+        } else {
+            sensitivity
+        };
+        let mut yaw = (self.yaw + dx) % TAU;
+        if yaw >= PI {
+            yaw -= TAU
+        } else if yaw < -PI {
+            yaw += TAU
+        }
+        self.yaw = yaw;
+        self.pitch = (self.pitch + dy).clamp(-MAX_PITCH, MAX_PITCH);
+    }
     fn inventory(&mut self, input: &Input) {
         let c = input.player(Player(0));
         if c.pressed("cycle") && self.reload == 0 {
@@ -421,9 +456,30 @@ impl State {
         if self.health == 0 {
             self.events = 0;
             self.hurt = self.hurt.saturating_add(1).min(FALL_END);
+            if self.royale.on && self.royale.phase != crate::royale::PHASE_OVER {
+                // The match goes on without the player. Record the place.
+                self.royale.phase = crate::royale::PHASE_OVER;
+                self.royale.placement = self.royale.alive() as u8 + 1;
+                let by = self.royale.last_hit_by;
+                self.royale.feed.rotate_right(1);
+                self.royale.feed[0] = crate::royale::Line {
+                    killer: by,
+                    victim: crate::royale::BY_PLAYER,
+                    gun: if (by as usize) < crate::royale::RIVALS {
+                        self.royale.rivals[by as usize].gun
+                    } else {
+                        0
+                    },
+                    age: 0,
+                };
+            }
             if c.pressed("retry") {
                 let settings = self.prefs;
-                *self = Self::run(self.seed.wrapping_add(1), self.entry.wrapping_add(3));
+                *self = if self.royale.on {
+                    Self::royale(crate::royale::hash(self.seed.wrapping_add(1)))
+                } else {
+                    Self::run(self.seed.wrapping_add(1), self.entry.wrapping_add(3))
+                };
                 self.prefs = settings;
             }
             return (false, false);
@@ -443,7 +499,17 @@ impl State {
             return (false, false);
         }
         self.events = 0;
-        if self.shop_input(input) {
+        if !self.royale.on && self.shop_input(input) {
+            return (false, false);
+        }
+        if self.royale.on
+            && self.royale.phase == crate::royale::PHASE_OVER
+            && self.royale.victory
+            && c.pressed("retry")
+        {
+            let settings = self.prefs;
+            *self = Self::royale(crate::royale::hash(self.seed.wrapping_add(1)));
+            self.prefs = settings;
             return (false, false);
         }
         self.time = self.time.wrapping_add(1);
@@ -462,8 +528,17 @@ impl State {
         self.round_age = self.round_age.saturating_add(1);
         let previous = [self.body.x, self.body.y];
         let was_running = self.body.mode() == "WALL RUN";
+        if self.royale.on {
+            self.royale_tick(input);
+        }
+        if self.royale.on && self.royale.drop != crate::royale::DROP_NONE {
+            self.look_only(input);
+            if self.drop_step(input) {
+                return (false, false);
+            }
+        }
         self.update_motion(input);
-        if self.wait > 0 {
+        if self.wait > 0 && !self.royale.on {
             self.wait -= 1;
             if self.wait == 65 && arena::royal(self.wave) {
                 self.leave_court();
@@ -505,7 +580,7 @@ impl State {
         }
         if self.horde.remaining() < before.remaining() {
             self.settle(&before);
-            if self.horde.remaining() == 0 && self.health > 0 {
+            if self.horde.remaining() == 0 && self.health > 0 && !self.royale.on {
                 self.clear_round();
             }
         }
@@ -522,7 +597,8 @@ impl State {
         }
         let melee = self.weapon as usize == FANG;
         let mut fire = !self.shop.block_fire && (controls.pressed("fire") || controls.held("fire"));
-        let mut reload = controls.pressed("reload") && self.ammo < self.capacity();
+        let stocked = !self.royale.on || self.royale.reserve > 0;
+        let mut reload = controls.pressed("reload") && self.ammo < self.capacity() && stocked;
         if self.recovery == 0 && self.queued_reload {
             reload = self.ammo < self.capacity();
             self.queued_reload = false;
@@ -555,6 +631,10 @@ impl State {
         if !melee && self.ammo == 0 && self.cooldown > 0 {
             return false;
         }
+        if !melee && self.ammo == 0 && self.reload == 0 && !stocked {
+            // Dry with no reserve: the trigger clicks, nothing more.
+            return false;
+        }
         if !melee && (self.reload > 0 || self.ammo == 0 || reload) {
             self.inspect = 0;
             self.gloves = 0;
@@ -564,7 +644,14 @@ impl State {
             self.reload_ticks += 1;
             self.reload = 1 + (self.reload_ticks - 1) * 103 / (self.reload_duration() - 1);
             if old < 72 && self.reload >= 72 {
-                self.ammo = self.capacity();
+                if self.royale.on {
+                    let need = self.capacity() - self.ammo;
+                    let got = need.min(self.royale.reserve);
+                    self.royale.reserve -= got;
+                    self.ammo += got;
+                } else {
+                    self.ammo = self.capacity();
+                }
             }
             return false;
         }
@@ -587,13 +674,14 @@ impl State {
         if self.body.reach != 0 || crate::powers::casting(self) {
             return false;
         }
+        let royale = self.royale.on;
         self.gloves = match self.gloves {
-            0 if self.inspect == 0 && controls.pressed("gloves") => 1,
+            0 if !royale && self.inspect == 0 && controls.pressed("gloves") => 1,
             0 | 156 => 0,
             frame => frame + 1,
         };
         self.inspect = match self.inspect {
-            0 if self.gloves == 0 && controls.pressed("inspect") => 1,
+            0 if !royale && self.gloves == 0 && controls.pressed("inspect") => 1,
             0 | 144 => 0,
             frame => frame + 1,
         };

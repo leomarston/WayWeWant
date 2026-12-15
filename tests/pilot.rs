@@ -16,7 +16,7 @@ use std::f32::consts::{PI, TAU};
 mod circuit;
 
 fn host(seed: u64) -> World {
-    let mut session = Start::<TheGame>::new(IDENTITY, Args::default())
+    let mut session = Start::<TheGame>::new(IDENTITY, classic())
         .seed(seed)
         .session(None)
         .unwrap();
@@ -888,7 +888,7 @@ fn every_district_has_ordinary_run_entries_and_a_local_first_pack() {
     for (entry, point) in world::STARTS.iter().enumerate() {
         let args = Args {
             entry: entry as u32,
-            ..Args::default()
+            ..classic()
         };
         let mut sim = exact_game_core::Sim::new::<TheGame>(args, SEED, IDENTITY).unwrap();
         sim.step(60);
@@ -966,6 +966,7 @@ fn trailer_routes_chain_into_overslop_during_play() {
             Args {
                 entry,
                 paused: false,
+                classic: true,
             },
         )
         .seed(SEED)
@@ -1214,4 +1215,12 @@ fn a_running_punch_connects_with_the_first_pack() {
     p.hold(&[], 28);
     p.check_replay();
     p.record_replay("contact");
+}
+
+/// The wave run these checks were written for.
+fn classic() -> Args {
+    Args {
+        classic: true,
+        ..Default::default()
+    }
 }

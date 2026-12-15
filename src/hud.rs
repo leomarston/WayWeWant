@@ -16,6 +16,7 @@ mod illustration;
 mod map;
 mod market;
 mod preferences;
+mod royale;
 mod threat;
 #[cfg(feature = "handheld")]
 pub(crate) mod touch;
@@ -129,7 +130,15 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
         return;
     }
     if s.health == 0 {
-        hud.ending(s);
+        if s.royale.on {
+            hud.royale_end(s);
+        } else {
+            hud.ending(s);
+        }
+        return;
+    }
+    if s.royale.on && s.royale.phase == crate::royale::PHASE_OVER && s.royale.victory {
+        hud.royale_end(s);
         return;
     }
     if s.paused || s.choosing {
@@ -147,6 +156,10 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
     }
     if s.gate != 0 {
         hud.cinematic(s);
+        return;
+    }
+    if s.royale.on {
+        hud.royale(s, aspect);
         return;
     }
     hud.targets(s, aspect);

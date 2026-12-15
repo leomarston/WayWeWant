@@ -225,6 +225,11 @@ impl State {
             };
             paid |= 1 << i;
             let b = self.horde.bots[i];
+            if b.role == crate::enemies::ROLE_CRITTER {
+                // Basin wildlife is never a score.
+                self.effect(b.center(), 2, b.max_hp);
+                continue;
+            }
             let value = match b.kind {
                 12 => 50,
                 13 => 85,
@@ -280,7 +285,7 @@ impl State {
         if damage == 0 || self.body.dodging() || self.hurt < 12 {
             return;
         }
-        let hit = damage.min(40);
+        let hit = self.royale_absorb(damage.min(40));
         let loss = self.absorb(hit);
         self.health = self.health.saturating_sub(loss);
         if loss > 0 {

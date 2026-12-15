@@ -1,0 +1,200 @@
+//! A whole match, driven headless through the same 60 Hz sim as the window.
+use exact_game_core::{InputEvent, InputKind, Player, Sim};
+use rogue_shooter_exact::royale::{self, DROP_NONE, PHASE_LIVE, PHASE_OVER};
+use rogue_shooter_exact::{Args, State, TheGame, IDENTITY, SEED};
+
+const P: Player = Player(0);
+
+fn input(sim: &mut Sim, kind: InputKind) {
+    sim.input(InputEvent {
+        at: sim.tick(),
+        player: P,
+        kind,
+    })
+    .unwrap();
+}
+
+fn state(sim: &Sim) -> State {
+    *sim.world().resource::<State>()
+}
+
+fn tap(sim: &mut Sim, action: &str) {
+    input(sim, InputKind::Pressed(action.into()));
+    sim.step(1);
+    input(sim, InputKind::Released(action.into()));
+    sim.step(1);
+}
+
+fn dropped(seed: u64) -> Sim {
+    let mut sim = Sim::new::<TheGame>(Args::default(), seed, IDENTITY).unwrap();
+    sim.step(1);
+    let s = state(&sim);
+    assert!(s.royale.on, "a default start is a royale match");
+    assert_eq!(s.royale.drop, royale::DROP_RIDE);
+    assert!(s.body.z > 200., "the match starts aboard the carrier");
+    sim.step(200);
+    tap(&mut sim, "jump");
+    let s = state(&sim);
+    assert_eq!(s.royale.phase, PHASE_LIVE, "jumping starts the match");
+    // Dive, then wait for the canopy and the ground.
+    for _ in 0..90 {
+        sim.step(60);
+        if state(&sim).royale.drop == DROP_NONE {
+            break;
+        }
+    }
+    let s = state(&sim);
+    assert_eq!(s.royale.drop, DROP_NONE, "the player reaches the ground");
+    assert!(s.health > 0);
+    sim
+}
+
+#[test]
+fn a_dropped_player_lands_alive_with_only_the_blade() {
+    let sim = dropped(SEED);
+    let s = state(&sim);
+    assert_eq!(s.inventory, 1 << rogue_shooter_exact::arsenal::FANG);
+    assert!(s.royale.loot.iter().filter(|l| l.kind != 0).count() > 150);
+    assert!(s.royale.rivals.iter().all(|r| r.alive));
+}
+
+#[test]
+fn creatures_never_hurt_a_player_who_stands_still() {
+    let mut sim = dropped(SEED);
+    // Sixty seconds before the first circle closes in: only rivals or the ring
+    // could hurt, so keep rivals away by checking who hit us.
+    let before = state(&sim);
+    sim.step(30 * 60);
+    let s = state(&sim);
+    let rivals_near = s
+        .horde
+        .bots
+        .iter()
+        .any(|b| b.hp > 0 && b.role == rogue_shooter_exact::enemies::ROLE_RIVAL);
+    if !rivals_near {
+        assert_eq!(
+            s.health, before.health,
+            "nothing but rivals and the ring deals damage"
+        );
+    }
+}
+
+#[test]
+fn the_match_ends_with_one_crew_left() {
+    for seed in [SEED, 7, 1234] {
+        let mut sim = dropped(seed);
+        // Stand still: the rivals fight each other, the ring closes, and the
+        // match must end one way or the other within its full length.
+        let mut seen_ring = 0;
+        for _ in 0..(9 * 60) {
+            sim.step(60);
+            let s = state(&sim);
+            seen_ring = seen_ring.max(s.royale.ring.phase);
+            if s.royale.phase == PHASE_OVER {
+                break;
+            }
+        }
+        let s = state(&sim);
+        assert_eq!(s.royale.phase, PHASE_OVER, "seed {seed}: the match ends");
+        if s.royale.victory {
+            assert!(seen_ring >= 2, "seed {seed}: the ring advanced");
+            assert_eq!(s.royale.alive(), 0);
+            assert_eq!(s.royale.placement, 1);
+        } else {
+            assert_eq!(s.health, 0);
+            assert!(s.royale.placement >= 1);
+        }
+        eprintln!(
+            "seed {seed}: place {} kills {} alive {} ring {}",
+            s.royale.placement,
+            s.kills,
+            s.royale.alive(),
+            s.royale.ring.phase
+        );
+    }
+}
+
+#[test]
+fn enter_after_the_match_starts_a_new_one() {
+    let mut sim = dropped(SEED);
+    for _ in 0..(9 * 60) {
+        sim.step(60);
+        if state(&sim).royale.phase == PHASE_OVER {
+            break;
+        }
+    }
+    sim.step(120);
+    tap(&mut sim, "retry");
+    sim.step(1);
+    let s = state(&sim);
+    assert!(s.royale.on);
+    assert_eq!(s.royale.drop, royale::DROP_RIDE);
+    assert!(s.health > 0);
+}
+
+#[test]
+#[ignore]
+fn timeline() {
+    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+    sim.step(200);
+    tap(&mut sim, "jump");
+    for t in 0..120 {
+        sim.step(300);
+        let s = state(&sim);
+        let landed = s.royale.rivals.iter().filter(|r| r.landed).count();
+        let slots = s.royale.rivals.iter().filter(|r| r.slot > 0).count();
+        eprintln!(
+            "{:>4}s drop {} hp {} armor {} alive {} landed {} slots {} ring {}/{} clock {} feed {:?} pos {:.0},{:.0},{:.0}",
+            (t + 1) * 5, s.royale.drop, s.health, s.royale.armor, s.royale.alive(), landed, slots,
+            s.royale.ring.phase, s.royale.ring.clock / 60, s.royale.clock / 60,
+            s.royale.feed.iter().filter(|l| l.age < 300).map(|l| (l.killer, l.victim)).collect::<Vec<_>>(),
+            s.body.x, s.body.y, s.body.z
+        );
+        if s.royale.phase == PHASE_OVER {
+            break;
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn landing_detail() {
+    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+    sim.step(200);
+    tap(&mut sim, "jump");
+    for t in 0..400 {
+        sim.step(10);
+        let s = state(&sim);
+        if s.royale.drop != DROP_NONE && t % 30 != 0 {
+            continue;
+        }
+        let near: Vec<_> = s
+            .horde
+            .bots
+            .iter()
+            .filter(|b| b.hp > 0)
+            .map(|b| {
+                (
+                    b.role,
+                    b.kind,
+                    b.gun,
+                    b.alert,
+                    ((b.x - s.body.x).powi(2) + (b.y - s.body.y).powi(2)).sqrt() as u32,
+                )
+            })
+            .collect();
+        eprintln!(
+            "t{} drop {} hp {} hurt {} z {:.1} wet {} bots {:?}",
+            t * 10,
+            s.royale.drop,
+            s.health,
+            s.hurt,
+            s.body.z,
+            s.body.wet,
+            near
+        );
+        if s.health == 0 {
+            break;
+        }
+    }
+}

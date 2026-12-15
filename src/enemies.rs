@@ -41,7 +41,23 @@ pub struct Bot {
     pub(crate) stride: f32,
     pub(crate) pace: f32,
     sequence: u32,
+    /// Who drives this body: the wave director, a neutral creature or a rival crew.
+    pub role: u8,
+    /// Where a creature wanders or a rival is heading when it isn't fighting.
+    pub goal: [f32; 2],
+    /// Ticks left before a rival forgets the player.
+    pub alert: u32,
+    /// A rival's carried weapon archetype and its rarity, 1–5.
+    pub gun: u8,
+    pub rarity: u8,
 }
+
+/// Bodies from the wave director keep their original behaviour.
+pub const ROLE_WAVE: u8 = 0;
+/// Neutral wildlife: wanders, scatters from gunfire, never attacks.
+pub const ROLE_CRITTER: u8 = 1;
+/// A rival salvage crew in the royale.
+pub const ROLE_RIVAL: u8 = 2;
 
 // Hits, chain reactions and field visits each use one bit per enemy.
 pub(crate) const CAPACITY: usize = 24;
@@ -296,7 +312,7 @@ impl Bot {
     }
 
     fn close_quarters(&self) -> bool {
-        matches!(self.kind, 4 | 5 | 6 | 8)
+        self.role == ROLE_WAVE && matches!(self.kind, 4 | 5 | 6 | 8)
     }
 
     pub(crate) fn flies(&self) -> bool {
@@ -309,6 +325,40 @@ impl Bot {
     }
     pub fn center(&self) -> [f32; 3] {
         [self.x, self.y, self.z + self.height() * 0.5]
+    }
+}
+
+impl Bot {
+    /// A body for the royale: a rival crew or a creature, placed directly.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn recruit(
+        kind: u8,
+        [x, y, z]: [f32; 3],
+        hp: u32,
+        max_hp: u32,
+        role: u8,
+        goal: [f32; 2],
+        gun: u8,
+        rarity: u8,
+        yaw: f32,
+    ) -> Self {
+        Self {
+            kind,
+            x,
+            y,
+            z,
+            yaw,
+            hp,
+            max_hp: max_hp.max(hp),
+            role,
+            goal,
+            gun,
+            rarity,
+            cooldown: 40,
+            progress_from: Vec3::new(x, y, z),
+            stride: (x * 0.37 + y * 0.11) % std::f32::consts::TAU,
+            ..Self::default()
+        }
     }
 }
 
@@ -629,7 +679,23 @@ impl Horde {
                     }
                 }
             }
-            damage += b.pursue(player, time, i, &pack, velocity, &mut admission);
+            let (target, hostile) = match b.role {
+                ROLE_WAVE => (player, true),
+                _ if b.role == ROLE_RIVAL && b.alert > 0 => (player, true),
+                _ => {
+                    let [gx, gy] = b.goal;
+                    let gz = world::span_support(gx, gy, b.z + 1.)
+                        .unwrap_or_else(|| world::floor(gx, gy));
+                    ([gx, gy, gz], false)
+                }
+            };
+            b.alert = b.alert.saturating_sub(1);
+            if !hostile && b.charge > 0 {
+                // A rival that loses its target lowers the weapon. Nothing lands.
+                b.charge = 0;
+                b.cooldown = b.cooldown.max(30);
+            }
+            damage += b.pursue(target, time, i, &pack, velocity, &mut admission, hostile);
             if b.kind < 12 && b.charge != 0 && pack[i].charge == 0 {
                 self.next = ((i + 1) % CAPACITY) as u8;
             }
@@ -646,7 +712,7 @@ impl Horde {
             for offset in 0..self.bots.len() {
                 let i = (first + offset) % self.bots.len();
                 let b = self.bots[i];
-                if b.hp == 0 || b.charge != 0 || b.strike != 0 {
+                if b.hp == 0 || b.charge != 0 || b.strike != 0 || b.role != ROLE_WAVE {
                     continue;
                 }
                 let far = !b.chamber && (b.xy() - target).length_squared() > 83. * 83.;
@@ -789,13 +855,13 @@ impl Bot {
 // anticipation, so the pack keeps pressing even at maximum difficulty.
 const SUPPORT_LOCK: u32 = 36;
 #[derive(Clone, Copy)]
-struct Attack {
-    speed: f32,
-    reach: f32,
-    windup: u32,
-    recovery: u32,
-    radius: f32,
-    damage: u32,
+pub(crate) struct Attack {
+    pub(crate) speed: f32,
+    pub(crate) reach: f32,
+    pub(crate) windup: u32,
+    pub(crate) recovery: u32,
+    pub(crate) radius: f32,
+    pub(crate) damage: u32,
 }
 impl Bot {
     // Regular attacks reach the locked mark at the end of the windup.
@@ -816,6 +882,20 @@ impl Bot {
         self.attack().radius
     }
     fn attack(&self) -> Attack {
+        if self.role == ROLE_RIVAL {
+            return crate::royale::rival_attack(self.gun, self.rarity);
+        }
+        if self.role == ROLE_CRITTER {
+            let (speed, reach, windup, recovery, radius, damage) = (3.2, 0., 60, 120, 1., 0);
+            return Attack {
+                speed,
+                reach,
+                windup,
+                recovery,
+                radius,
+                damage,
+            };
+        }
         let (speed, reach, windup, recovery, radius, damage) = match self.kind {
             0 => (6.6, 15., 40, 116, 1.3, 3),   // Scout
             1 => (8.3, 5., 37, 82, 2.0, 5),     // Seeker
@@ -886,6 +966,7 @@ impl Bot {
         pack: &[Bot],
         velocity: [f32; 2],
         admission: &mut Admission,
+        hostile: bool,
     ) -> u32 {
         let [px, py, pz] = player;
         let target = Vec2::new(px, py);
@@ -921,7 +1002,7 @@ impl Bot {
         } else {
             None
         };
-        let mut waiting = dist < 5.5 && first.is_some_and(|j| i != j);
+        let mut waiting = hostile && dist < 5.5 && first.is_some_and(|j| i != j);
         // A tall flue can take two seconds to ascend. Queue on the
         // winches at staggered heights and reserve just the last step.
         if waiting && self.vz >= 0. && self.z < pz - 1.5 && admission.tower {
@@ -956,7 +1037,8 @@ impl Bot {
             self.stalled = 0;
             return 0;
         }
-        let visible = !waiting
+        let visible = hostile
+            && !waiting
             && range <= attack.reach
             && (self.flies()
                 || (self.vz == 0.

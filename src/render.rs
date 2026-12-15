@@ -1,5 +1,6 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
 mod air;
+mod beacons;
 mod cast;
 mod contact;
 mod coverage;
@@ -846,6 +847,7 @@ impl Ink {
             sorted[bucket].push(item);
         }
         crate::court::fill(&s, sorted);
+        beacons::fill(&s, sorted);
         for id in (61..=65).chain([128, 129]) {
             sorted[id].retain(|t| visible(*t, landscape::radius(id, t.placement().2)));
         }

@@ -11,7 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 const P: Player = Player(0);
 
 fn start() -> Start {
-    Start::new(&Args::default(), SEED, IDENTITY).player(PlayerStart::from_bindings(P, &bindings()))
+    Start::new(&classic(), SEED, IDENTITY).player(PlayerStart::from_bindings(P, &bindings()))
 }
 
 /// The portable drive used by `./game prove` includes a save point mid-animation.
@@ -623,7 +623,7 @@ fn saving_mid_reload_keeps_both_the_game_and_emitted_events_in_sync() {
 }
 
 fn game() -> Sim {
-    Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap()
+    Sim::new::<TheGame>(classic(), SEED, IDENTITY).unwrap()
 }
 
 fn input(sim: &mut Sim, kind: InputKind) {
@@ -929,7 +929,7 @@ fn seeded_standstill_is_refused() {
 fn captured_motion_aims_for_one_tick_and_focus_loss_releases_fire() -> Result<(), String> {
     use exact_game_input::PointerButton;
     use exact_game_native::{Event, World, VIEW};
-    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, Args::default())
+    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, classic())
         .seed(SEED)
         .session(None)?;
     session.attach(VIEW, [960.0, 540.0], 1.0)?;
@@ -985,7 +985,7 @@ fn glove_check_returns_to_ready_and_does_not_consume_ammo() {
 fn idle_motion_requests_another_native_frame() -> Result<(), String> {
     use exact_game_native::{World, VIEW};
     use exact_game_web::WebGame;
-    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, Args::default())
+    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, classic())
         .seed(SEED)
         .producers(TheGame::producers)
         .session(None)?;
@@ -1455,4 +1455,12 @@ fn punch_pauses_an_empty_reload_either_side_of_refill_and_remembers_a_reload_tap
     tap(&mut sim, "punch");
     tap(&mut sim, "reload");
     assert_eq!(step(&mut sim, 23).reload, 1);
+}
+
+/// The wave run these checks were written for.
+fn classic() -> Args {
+    Args {
+        classic: true,
+        ..Default::default()
+    }
 }

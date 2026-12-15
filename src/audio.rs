@@ -336,6 +336,7 @@ mod tests {
                 crate::Args {
                     entry: site as u32,
                     paused: false,
+                    classic: true,
                 },
                 1,
                 Identity::default(),
@@ -463,7 +464,11 @@ mod tests {
             "fang",
             "breacher",
         ]) {
-            let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+            let args = Args {
+                classic: true,
+                ..Args::default()
+            };
+            let mut sim = Sim::new::<TheGame>(args, SEED, IDENTITY).unwrap();
             let mut delivery = Delivery::new(sim.lifetime());
             let tap = |sim: &mut Sim, action: &str| {
                 for kind in [

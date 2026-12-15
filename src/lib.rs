@@ -18,6 +18,7 @@ pub mod powers;
 pub mod preferences;
 mod punch;
 mod render;
+pub mod royale;
 mod sim;
 pub mod world;
 use exact_game_core::{math::Pose, *};
@@ -35,6 +36,9 @@ pub const IDENTITY: Identity = Identity {
 pub struct Args {
     pub paused: bool,
     pub entry: u32,
+    /// The original wave survival run instead of a royale match. Kept for
+    /// the regression suite and the replay scripts.
+    pub classic: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -82,7 +86,12 @@ impl Game for TheGame {
     fn setup(w: &mut World, args: &Args) {
         // Keep the original RNG stream so saved runs and recorded routes replay identically.
         let seed = w.roll(0u64, "overdrive.run") as u32;
-        w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
+        let seed = seed ^ args.entry.rotate_left(13);
+        w.insert_resource(if args.classic {
+            State::run(seed, args.entry)
+        } else {
+            State::royale(royale::hash(seed))
+        });
         w.insert_resource(Picture::default());
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {

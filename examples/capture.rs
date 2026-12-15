@@ -47,7 +47,7 @@ fn main() -> Result<(), String> {
     use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...] [--mode classic|royale]";
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [width, height, count, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
@@ -63,7 +63,7 @@ fn main() -> Result<(), String> {
         [out, flags @ ..] if !out.starts_with("--") => (Some(out), flags),
         _ => (None, rest),
     };
-    let (mut entry, mut seed, mut ticks) = (None, None, None);
+    let (mut entry, mut seed, mut ticks, mut mode) = (None, None, None, None);
     for pair in flags.chunks(2) {
         match pair {
             [key, value] if key == "--entry" && entry.is_none() => {
@@ -71,6 +71,13 @@ fn main() -> Result<(), String> {
             }
             [key, value] if key == "--seed" && seed.is_none() => {
                 seed = Some(value.parse::<u64>().map_err(|_| USAGE)?)
+            }
+            [key, value] if key == "--mode" && mode.is_none() => {
+                mode = Some(match value.as_str() {
+                    "classic" => true,
+                    "royale" => false,
+                    _ => return Err(USAGE.into()),
+                })
             }
             [key, value] if key == "--at" && ticks.is_none() => {
                 ticks = Some(selection(value, count)?)
@@ -102,6 +109,8 @@ fn main() -> Result<(), String> {
         Args {
             entry: entry.unwrap_or(0),
             paused: false,
+            // The recorded scripts were written for the wave run.
+            classic: mode.unwrap_or(true),
         },
     )
     .seed(seed.unwrap_or(SEED))

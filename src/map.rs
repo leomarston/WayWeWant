@@ -101,7 +101,12 @@ impl Hud<'_> {
             },
         );
         if !stacked {
-            self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
+            let paused = if s.royale.on {
+                "MATCH PAUSED"
+            } else {
+                "RUN PAUSED"
+            };
+            self.label(left + 288., top - 45., 17., COOL, paused);
         }
         // North and the scale belong to the frame. No point in the playable
         // area can draw over them, even on the narrow layout.
@@ -119,6 +124,11 @@ impl Hud<'_> {
         }
         self.centered((start + end) * 0.5, y - 28., 15., WHITE, "100 M");
         self.terrain(chart);
+        if s.royale.on {
+            self.zones(chart, s);
+            self.pins(chart, s);
+            return;
+        }
         self.court(chart, s);
         self.pins(chart, s);
         self.key(chart);
@@ -192,8 +202,8 @@ impl Hud<'_> {
             let [u, v] = c.pin([x, y]);
             self.mark(u, v, 18., CYAN, LIFT);
         }
-        let last_ten = s.horde.remaining() <= 10;
-        for bot in s.horde.bots.iter().filter(|b| b.hp > 0) {
+        let last_ten = s.horde.remaining() <= 10 && !s.royale.on;
+        for bot in s.horde.bots.iter().filter(|b| b.hp > 0 && !s.royale.on) {
             let [x, y] = c.pin([bot.x, bot.y]);
             if bot.kind >= 12 {
                 self.titan_blip(bot, [x, y]);
@@ -212,6 +222,35 @@ impl Hud<'_> {
                 4.,
                 WHITE,
             );
+        }
+    }
+
+    /// The current circle in teal and the next one in white. Before the
+    /// drop, the carrier's line across the basin.
+    fn zones(&mut self, c: Chart, s: &State) {
+        let r = &s.royale;
+        let circle = |hud: &mut Self, [x, y, radius]: [f32; 3], thick: f32, color: u32| {
+            if radius < 0.5 {
+                return;
+            }
+            let n = 96;
+            let mut prev = c.pin([x + radius, y]);
+            for i in 1..=n {
+                let (sn, cs) = sin_cos(i as f32 / n as f32 * std::f32::consts::TAU);
+                let next = c.pin([x + cs * radius, y + sn * radius]);
+                hud.line(prev, next, thick, color);
+                prev = next;
+            }
+        };
+        if r.drop == crate::royale::DROP_RIDE {
+            let [sx, sy, ex, ey] = r.path;
+            self.line(c.pin([sx, sy]), c.pin([ex, ey]), 3., WHITE);
+        }
+        if r.ring.phase > 0 {
+            circle(self, r.ring.now(), 3., 0x38C9C0);
+            circle(self, r.ring.to, 2., WHITE);
+        } else {
+            circle(self, r.ring.from, 2., 0x38C9C0);
         }
     }
 
