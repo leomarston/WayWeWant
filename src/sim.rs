@@ -309,6 +309,10 @@ impl State {
                 }
             }
         }
+        if self.map {
+            dx = 0.;
+            dy = 0.;
+        }
         let sensitivity = f32::from(self.prefs.sensitivity) / 100.;
         dx *= sensitivity;
         dy *= if self.prefs.invert != 0 {
@@ -422,6 +426,10 @@ impl State {
     fn look_only(&mut self, input: &Input) {
         let c = input.player(Player(0));
         let [mut dx, mut dy] = c.axis("look");
+        if self.map {
+            dx = 0.;
+            dy = 0.;
+        }
         let sensitivity = f32::from(self.prefs.sensitivity) / 100.;
         dx *= sensitivity;
         dy *= if self.prefs.invert != 0 {
@@ -457,6 +465,9 @@ impl State {
         if self.health == 0 {
             self.events = 0;
             self.hurt = self.hurt.saturating_add(1).min(FALL_END);
+            if self.royale.on {
+                self.map = false;
+            }
             if self.royale.on && self.royale.phase != crate::royale::PHASE_OVER {
                 // The match goes on without the player. Record the place.
                 self.royale.phase = crate::royale::PHASE_OVER;
@@ -488,11 +499,14 @@ impl State {
         if !self.choosing && !self.paused && c.pressed("map") {
             self.map = !self.map;
         }
-        if self.map {
+        // Offline the chart used to stop the clock. In a royale the match keeps
+        // running under it, as it would online: the body can still walk, but
+        // the view and the trigger are held until the chart closes.
+        if self.map && !self.royale.on {
             self.events = 0;
             return (false, false);
         }
-        if c.pressed("pause") {
+        if c.pressed("pause") && !self.map {
             self.paused = !self.paused;
             self.events = 0;
         }
@@ -602,7 +616,9 @@ impl State {
             return false;
         }
         let melee = self.weapon as usize == FANG;
-        let mut fire = !self.shop.block_fire && (controls.pressed("fire") || controls.held("fire"));
+        let mut fire = !self.shop.block_fire
+            && !self.map
+            && (controls.pressed("fire") || controls.held("fire"));
         let stocked = !self.royale.on || self.royale.reserve > 0;
         let mut reload = controls.pressed("reload") && self.ammo < self.capacity() && stocked;
         if self.recovery == 0 && self.queued_reload {

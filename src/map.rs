@@ -109,7 +109,7 @@ impl Hud<'_> {
                 let ring = s.royale.ring;
                 let clock = super::royale::clock;
                 if ring.phase == 0 {
-                    "MATCH PAUSED".to_string()
+                    "MATCH LIVE  ZONE FORMING".to_string()
                 } else if ring.closing() {
                     format!("ZONE {} CLOSING  {}", ring.phase, clock(ring.countdown()))
                 } else {
@@ -276,7 +276,15 @@ impl Hud<'_> {
             let d = sqrt(dx * dx + dy * dy).max(1.);
             let (ux, uy) = (dx / d, dy / d);
             for side in [-1., 1.] {
-                self.line(b, [b[0] - ux * 16. - uy * side * 9., b[1] - uy * 16. + ux * side * 9.], 3., WHITE);
+                self.line(
+                    b,
+                    [
+                        b[0] - ux * 16. - uy * side * 9.,
+                        b[1] - uy * 16. + ux * side * 9.,
+                    ],
+                    3.,
+                    WHITE,
+                );
             }
             let at = s.carrier();
             let [u, v] = c.pin([at[0], at[1]]);
@@ -299,7 +307,10 @@ impl Hud<'_> {
                 } else {
                     (c.left + c.side, c.left + c.side)
                 };
-                let (a, b) = (a.clamp(c.left, c.left + c.side), b.clamp(c.left, c.left + c.side));
+                let (a, b) = (
+                    a.clamp(c.left, c.left + c.side),
+                    b.clamp(c.left, c.left + c.side),
+                );
                 let top = v - step * 0.5;
                 if a > c.left {
                     self.shape([c.left, top, a - c.left, step], WARN, 0.3, 0, 0.);
@@ -331,7 +342,15 @@ impl Hud<'_> {
 
     fn royale_key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
-        let names = ["YOU", "ZONE", "NEXT ZONE", "CACHE", "RICH CACHE", "LAUNCH", "LIFT"];
+        let names = [
+            "YOU",
+            "ZONE",
+            "NEXT ZONE",
+            "CACHE",
+            "RICH CACHE",
+            "LAUNCH",
+            "LIFT",
+        ];
         let length: f32 = names.iter().map(|name| 1.56 + width(1., name)).sum();
         let size = 16_f32.min(c.side / (length + 5.));
         let gap = (c.side - length * size) / names.len() as f32;
