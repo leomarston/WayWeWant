@@ -242,7 +242,10 @@ fn the_match_raises_its_own_sounds() {
     // never more than about once a second on average.
     eprintln!("far gunfire {far} times in {ticks} ticks");
     assert!(far > 3, "far gunfire heard {far} times");
-    assert!(far * 60 < ticks, "far gunfire heard {far} times in {ticks} ticks");
+    assert!(
+        far * 60 < ticks,
+        "far gunfire heard {far} times in {ticks} ticks"
+    );
 }
 
 #[test]
@@ -256,15 +259,125 @@ fn every_supply_cache_holds_guns_and_rich_ones_draw_crews() {
                 l.kind != 0 && !l.taken && (l.x - at[0]).abs() < 45. && (l.y - at[1]).abs() < 45.
             };
             let items = s.royale.loot.iter().filter(near).count();
-            let guns = s.royale.loot.iter().filter(near).filter(|l| l.kind == royale::ITEM_WEAPON).count();
+            let guns = s
+                .royale
+                .loot
+                .iter()
+                .filter(near)
+                .filter(|l| l.kind == royale::ITEM_WEAPON)
+                .count();
             assert!(items >= 10, "seed {seed}: cache {c} holds {items} items");
             assert!(guns >= 2, "seed {seed}: cache {c} holds {guns} guns");
             if c < royale::RICH_CACHES {
-                drawn += s.royale.rivals.iter().filter(|r| {
-                    (r.drop_at[0] - at[0]).abs() < 40. && (r.drop_at[1] - at[1]).abs() < 40.
-                }).count();
+                drawn += s
+                    .royale
+                    .rivals
+                    .iter()
+                    .filter(|r| {
+                        (r.drop_at[0] - at[0]).abs() < 40. && (r.drop_at[1] - at[1]).abs() < 40.
+                    })
+                    .count();
             }
         }
-        assert!(drawn >= 4, "seed {seed}: only {drawn} crews aim for rich caches");
+        assert!(
+            drawn >= 4,
+            "seed {seed}: only {drawn} crews aim for rich caches"
+        );
     }
+}
+
+#[test]
+fn the_map_never_stops_the_match() {
+    let mut sim = dropped(SEED);
+    let before = state(&sim);
+    tap(&mut sim, "map");
+    let open = state(&sim);
+    assert!(open.map, "M opens the map");
+    sim.step(120);
+    let later = state(&sim);
+    assert!(later.map);
+    assert!(
+        later.time >= before.time + 120,
+        "the match clock runs under the map: {} then {}",
+        before.time,
+        later.time
+    );
+    assert_eq!(
+        later.royale.clock,
+        open.royale.clock + 120,
+        "the match clock runs"
+    );
+    // The view stays where it was while the chart is up.
+    input(&mut sim, InputKind::Axis("look".into(), [0.4, 0.]));
+    sim.step(1);
+    input(&mut sim, InputKind::Axis("look".into(), [0., 0.]));
+    sim.step(1);
+    assert_eq!(state(&sim).yaw, later.yaw);
+    tap(&mut sim, "map");
+    assert!(!state(&sim).map, "M closes it again");
+}
+
+#[test]
+fn the_three_extra_guns_drop_and_fire_with_their_own_handling() {
+    // Every extra gun turns up in a match's loot.
+    let s = state(&dropped(SEED));
+    for gun in 8..=10u8 {
+        assert!(
+            s.royale
+                .loot
+                .iter()
+                .any(|l| l.kind == royale::ITEM_WEAPON && l.value == gun),
+            "{} is in the loot",
+            royale::gun_name(gun)
+        );
+    }
+    // Pick each one up where the player stands and check its handling.
+    for (k, gun) in (8..=10u8).enumerate() {
+        let mut sim = dropped(SEED);
+        let mut s = state(&sim);
+        s.royale.loot.iter_mut().for_each(|l| l.kind = 0);
+        s.royale
+            .place_item(s.body.x, s.body.y, s.body.z, royale::ITEM_WEAPON, gun, 3);
+        sim.edit(|w| *w.resource_mut::<State>() = s);
+        sim.step(2);
+        tap(&mut sim, "inspect");
+        let s = state(&sim);
+        let slot = royale::body(gun);
+        assert_eq!(
+            s.weapon as usize,
+            slot,
+            "{} is in hand",
+            royale::gun_name(gun)
+        );
+        assert_eq!(s.held_gun(slot), gun);
+        let (mag, period, reload, ..) = royale::EXTRA_HANDLING[k];
+        assert!(s.capacity() >= mag && s.capacity() <= mag + 10);
+        assert_eq!(s.ammo, s.capacity());
+        assert_eq!(s.fire_period(), period);
+        assert_eq!(s.reload_duration(), reload);
+    }
+    // Taking the arsenal gun on the same frame puts the extra one down.
+    let mut sim = dropped(SEED);
+    let mut s = state(&sim);
+    s.royale.loot.iter_mut().for_each(|l| l.kind = 0);
+    s.royale
+        .place_item(s.body.x, s.body.y, s.body.z, royale::ITEM_WEAPON, 9, 2);
+    sim.edit(|w| *w.resource_mut::<State>() = s);
+    sim.step(2);
+    tap(&mut sim, "inspect");
+    let mut s = state(&sim);
+    s.royale
+        .place_item(s.body.x, s.body.y, s.body.z, royale::ITEM_WEAPON, 4, 2);
+    sim.edit(|w| *w.resource_mut::<State>() = s);
+    sim.step(2);
+    tap(&mut sim, "inspect");
+    let s = state(&sim);
+    assert_eq!(s.held_gun(4), 4, "the carbine replaced the machine gun");
+    assert!(
+        s.royale
+            .loot
+            .iter()
+            .any(|l| !l.taken && l.kind == royale::ITEM_WEAPON && l.value == 9),
+        "the machine gun lies on the ground"
+    );
 }

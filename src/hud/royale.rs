@@ -6,7 +6,6 @@ use crate::{
     arsenal::FANG,
     render::{project, width},
     royale::{self, name_of, Royale, RARITY_COLORS, RARITY_NAMES},
-    sim::NAMES,
     State,
 };
 use exact_game_core::math::{atan2, sqrt};
@@ -196,7 +195,7 @@ impl Hud<'_> {
             let how = if line.killer == royale::BY_RING {
                 "TAKEN BY".to_owned()
             } else {
-                NAMES[line.gun.min(7) as usize].to_owned()
+                royale::gun_name(line.gun).to_owned()
             };
             let size = 16.;
             let mine = line.killer == royale::BY_PLAYER || line.victim == royale::BY_PLAYER;
@@ -359,7 +358,7 @@ impl Hud<'_> {
                 14.,
                 slot_w - 14.,
                 if on { PAPER } else { MUTED },
-                NAMES[id],
+                royale::gun_name(s.held_gun(id)),
             );
             x += slot_w + 6.;
         }
@@ -511,7 +510,12 @@ impl Hud<'_> {
         }
         let l = r.loot[r.focus as usize - 1];
         let name = match l.kind {
-            royale::ITEM_WEAPON => NAMES[l.value.min(7) as usize].to_owned(),
+            royale::ITEM_WEAPON if l.value >= 8 => format!(
+                "{}  {}",
+                royale::gun_name(l.value),
+                royale::EXTRA_KINDS[l.value as usize - 8]
+            ),
+            royale::ITEM_WEAPON => royale::gun_name(l.value).to_owned(),
             royale::ITEM_AMMO => format!("{} ROUNDS", l.value),
             royale::ITEM_ARMOR => format!("ARMOUR  LEVEL {}", l.value),
             royale::ITEM_KIT => "MEDKIT".to_owned(),

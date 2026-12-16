@@ -42,8 +42,22 @@ pub const UPGRADES: [[&str; 2]; 8] = [
 ];
 
 impl State {
+    /// Which royale extra gun is in hand, if the held slot carries one.
+    pub(crate) fn extra(&self) -> Option<usize> {
+        let slot = self.weapon as usize;
+        if !self.royale.on || self.royale.alt & (1 << slot) == 0 {
+            return None;
+        }
+        crate::royale::EXTRA_BODY
+            .iter()
+            .position(|&b| b as usize == slot)
+    }
     pub fn capacity(&self) -> u32 {
         let i = self.weapon as usize;
+        if let Some(k) = self.extra() {
+            let (mag, ..) = crate::royale::EXTRA_HANDLING[k];
+            return mag + if self.tier[i] >= 2 { [1, 10, 5][k] } else { 0 };
+        }
         STOCK[i]
             + if self.tier[i] >= 2 {
                 [8, 4, 0, 0, 6, 2, 0, 2][i]
@@ -53,12 +67,18 @@ impl State {
     }
     pub fn fire_period(&self) -> u32 {
         let i = self.weapon as usize;
+        if let Some(k) = self.extra() {
+            return crate::royale::EXTRA_HANDLING[k].1;
+        }
         if i == FANG && self.tier[i] == 3 {
             return 13;
         }
         [7, 6, 15, 25, 13, 23, 18, 32][i]
     }
     pub fn reload_duration(&self) -> u32 {
+        if let Some(k) = self.extra() {
+            return crate::royale::EXTRA_HANDLING[k].2;
+        }
         [104, 92, 115, 108, 66, 83, 0, 126][self.weapon as usize]
     }
     pub fn low_ammo(&self) -> bool {
@@ -80,6 +100,17 @@ impl State {
         let tier = self.tier[id];
         let bonus = if self.hot_swap > 0 { 3 } else { 1 };
         self.hot_swap = 0;
+        if let Some(k) = self.extra() {
+            let (.., base, pierce) = crate::royale::EXTRA_HANDLING[k];
+            let damage = base * (4 + tier) / 5;
+            self.events |= 1 << [0, 15, 16, 17, 25, 26, 27, 28][id];
+            let hit = self.plain(damage, pierce);
+            if hit {
+                self.hit_age = 0;
+                self.hits = self.hits.saturating_add(1);
+            }
+            return hit;
+        }
         let mut base = [20, 22, 48, 85, 36, 78, 95, 108][id];
         if id == 0 && self.body.speed() >= 8. {
             base += if tier == 3 { 8 } else { 4 };
@@ -146,6 +177,30 @@ impl State {
             }
         }
         hit
+    }
+
+    /// A plain round with no element: the royale's extra guns.
+    fn plain(&mut self, damage: u32, pierce: u32) -> bool {
+        let eye = self.eye();
+        let dir = self.direction();
+        let mut visited = 0u32;
+        let mut impact = None;
+        for step in 0..pierce {
+            let points = if step == 0 { damage } else { damage * 2 / 3 };
+            let Some(h) = self.horde.trace(eye, dir, points, 0, visited, 10.) else {
+                break;
+            };
+            visited |= 1 << h.slot;
+            self.arc = h.arc;
+            self.effect(h.pos, 1, h.damage);
+            impact = Some(h.pos);
+        }
+        if impact.is_none() {
+            if let Some(pos) = wall(eye, dir) {
+                self.effect(pos, 0, 0);
+            }
+        }
+        visited != 0
     }
 
     fn pulse(&mut self, damage: u32, tier: u32) -> bool {

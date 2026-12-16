@@ -46,7 +46,6 @@ pub const SFX_HEAL: u32 = 1 << 13;
 pub const SFX_STRUCK: u32 = 1 << 14;
 pub const SFX_STRUCK_ARMOR: u32 = 1 << 15;
 
-
 pub const PHASE_FLIGHT: u8 = 1;
 pub const PHASE_LIVE: u8 = 2;
 pub const PHASE_OVER: u8 = 3;
@@ -86,7 +85,36 @@ pub const PHASES: [(u32, u32, f32, u32); 7] = [
 ];
 
 /// The playable arsenal in the royale. Fang is the blade every player keeps.
-pub const GUNS: [u8; 7] = [0, 7, 4, 1, 5, 2, 3];
+pub const GUNS: [u8; 10] = [0, 7, 4, 1, 5, 2, 3, 8, 9, 10];
+/// Guns found only in the royale. Each one is carried in the slot of the arsenal
+/// frame it is built on, so a player holds one of the pair at a time, but it has
+/// its own handling, damage and name.
+pub const EXTRA_NAMES: [&str; 3] = ["MARROW", "STAMPEDE", "BRACKEN"];
+/// The arsenal slot whose frame each extra gun shares.
+pub const EXTRA_BODY: [u8; 3] = [3, 4, 1];
+/// What each extra gun is, for the pickup prompt.
+pub const EXTRA_KINDS: [&str; 3] = ["BOLT RIFLE", "LIGHT MACHINE GUN", "BATTLE RIFLE"];
+/// Magazine, ticks between shots, reload ticks, base damage and targets pierced.
+pub const EXTRA_HANDLING: [(u32, u32, u32, u32, u32); 3] = [
+    (5, 72, 150, 150, 2),
+    (45, 5, 190, 17, 1),
+    (20, 10, 110, 34, 1),
+];
+
+/// The arsenal slot a royale gun is carried in.
+pub fn body(gun: u8) -> usize {
+    match gun {
+        8..=10 => EXTRA_BODY[gun as usize - 8] as usize,
+        _ => gun.min(7) as usize,
+    }
+}
+/// The name shown for a royale gun.
+pub fn gun_name(gun: u8) -> &'static str {
+    match gun {
+        8..=10 => EXTRA_NAMES[gun as usize - 8],
+        _ => crate::arsenal::NAMES[gun.min(7) as usize],
+    }
+}
 pub const RARITY_NAMES: [&str; 6] = ["", "COMMON", "UNCOMMON", "RARE", "EPIC", "PRIZED"];
 pub const RARITY_COLORS: [u32; 6] = [0xFFFFFF, 0xB8C0C6, 0x6FD48C, 0x4AA8FF, 0xB57BFF, 0xFFB43C];
 /// Armour points by level.
@@ -224,6 +252,8 @@ pub struct Royale {
     pub healing: u32,
     pub heal_kind: u8,
     pub rarity: [u8; 8],
+    /// One bit per arsenal slot that holds the royale's extra gun on that frame.
+    pub alt: u8,
     /// The loot index under the reticle, plus one.
     pub focus: u16,
     pub placement: u8,
@@ -266,6 +296,7 @@ impl Default for Royale {
             healing: 0,
             heal_kind: 0,
             rarity: [0; 8],
+            alt: 0,
             focus: 0,
             placement: 0,
             victory: false,
@@ -297,14 +328,17 @@ fn unit(seed: u32) -> f32 {
 pub(crate) fn rival_attack(gun: u8, rarity: u8) -> Attack {
     // Speed, reach, windup, recovery, radius, damage.
     let (speed, reach, windup, recovery, radius, damage) = match gun {
-        0 => (5.4, 24., 30, 34, 1.25, 9),  // machine pistol
-        7 => (5.6, 10., 26, 58, 1.8, 26),  // scattergun
-        4 => (5.2, 34., 32, 44, 1.2, 12),  // burst carbine
-        1 => (5.0, 40., 34, 46, 1.25, 13), // arc rifle
-        5 => (5.0, 14., 30, 62, 1.9, 18),  // flame projector
-        2 => (4.8, 38., 44, 90, 2.4, 30),  // launcher
-        3 => (4.6, 70., 52, 110, 1.0, 38), // lance
-        _ => (5.6, 3.2, 26, 50, 1.6, 14),  // blade
+        0 => (5.4, 24., 30, 34, 1.25, 9),   // machine pistol
+        7 => (5.6, 10., 26, 58, 1.8, 26),   // scattergun
+        4 => (5.2, 34., 32, 44, 1.2, 12),   // burst carbine
+        1 => (5.0, 40., 34, 46, 1.25, 13),  // arc rifle
+        5 => (5.0, 14., 30, 62, 1.9, 18),   // flame projector
+        2 => (4.8, 38., 44, 90, 2.4, 30),   // launcher
+        3 => (4.6, 70., 52, 110, 1.0, 38),  // lance
+        8 => (4.6, 90., 70, 140, 0.9, 55),  // bolt rifle
+        9 => (4.9, 36., 28, 22, 1.4, 8),    // light machine gun
+        10 => (5.0, 48., 32, 38, 1.15, 14), // battle rifle
+        _ => (5.6, 3.2, 26, 50, 1.6, 14),   // blade
     };
     let scale = 90 + 10 * u32::from(rarity.max(1));
     Attack {
@@ -327,6 +361,9 @@ fn remote_dps(gun: u8, rarity: u8, skill: u8) -> f32 {
         5 => 16.,
         2 => 19.,
         3 => 16.,
+        8 => 15.,
+        9 => 21.,
+        10 => 18.,
         _ => 8.,
     };
     base * (0.9 + 0.1 * f32::from(rarity.max(1))) * (0.55 + 0.15 * f32::from(skill))
@@ -502,7 +539,11 @@ impl Royale {
             let mut attempt = 0u32;
             while placed < want && attempt < 400 && n < LOOT - 120 {
                 attempt += 1;
-                let h = hash(self.seed ^ (c as u32 + 1).wrapping_mul(0x9e37_79b9) ^ attempt.wrapping_mul(0x27d4_eb2d));
+                let h = hash(
+                    self.seed
+                        ^ (c as u32 + 1).wrapping_mul(0x9e37_79b9)
+                        ^ attempt.wrapping_mul(0x27d4_eb2d),
+                );
                 let x = centre[0] + (unit(h) * 2. - 1.) * spread;
                 let y = centre[1] + (unit(h ^ 0x77) * 2. - 1.) * spread;
                 let Some(z) = loot_spot(x, y) else { continue };
@@ -694,6 +735,16 @@ impl State {
         let [sx, sy, ex, ey] = s.royale.path;
         s.yaw = atan2(ex - sx, ey - sy);
         s
+    }
+
+    /// The royale gun in an arsenal slot: the slot's own, or its extra.
+    pub fn held_gun(&self, slot: usize) -> u8 {
+        if self.royale.alt & (1 << slot) != 0 {
+            if let Some(k) = EXTRA_BODY.iter().position(|&b| b as usize == slot) {
+                return 8 + k as u8;
+            }
+        }
+        slot as u8
     }
 
     pub fn carrier(&self) -> [f32; 3] {
@@ -1046,7 +1097,11 @@ impl State {
         }
         let near = 1. - (d - 60.) / 540.;
         self.royale.far = (40. + 215. * near * near) as u8;
-        self.royale.sfx |= if (h >> 12) % 3 == 0 { SFX_VOLLEY } else { SFX_DISTANT };
+        self.royale.sfx |= if (h >> 12) % 3 == 0 {
+            SFX_VOLLEY
+        } else {
+            SFX_DISTANT
+        };
         self.royale.far_quiet = 70 + ((h >> 20) % 110) as u8;
     }
 
@@ -1124,7 +1179,7 @@ impl State {
                     self.royale.rivals[i].slot = 0;
                     self.royale.rivals[i].hp = 0;
                     self.royale.damage_dealt += r.hp + r.armor;
-                    self.eliminate(i, BY_PLAYER, self.weapon as u8);
+                    self.eliminate(i, BY_PLAYER, self.held_gun(self.weapon as usize));
                     continue;
                 }
                 // Read the body back.
@@ -1360,10 +1415,20 @@ impl State {
         };
         match l.kind {
             ITEM_WEAPON => {
-                let id = l.value as usize;
+                let gun = l.value;
+                let id = body(gun);
+                let bit = 1u8 << id;
+                let extra = gun >= 8;
                 let owned = self.inventory & (1 << id) != 0;
+                let same = owned && (self.royale.alt & bit != 0) == extra;
                 let guns = (self.inventory & !(1 << crate::arsenal::FANG)).count_ones();
-                if !owned && guns >= 2 {
+                let (x, y, z) = (self.body.x, self.body.y, self.body.z);
+                if owned && !same {
+                    // The other gun built on this frame goes down at the player's feet.
+                    let old = self.held_gun(id);
+                    let rarity = self.royale.rarity[id];
+                    self.royale.place_item(x, y, z, ITEM_WEAPON, old, rarity);
+                } else if !owned && guns >= 2 {
                     // Swap out the held gun, or the first one if holding the blade.
                     let out = if self.weapon as usize != crate::arsenal::FANG {
                         self.weapon as usize
@@ -1372,13 +1437,18 @@ impl State {
                             .find(|&g| g != crate::arsenal::FANG && self.inventory & (1 << g) != 0)
                             .unwrap()
                     };
+                    let old = self.held_gun(out);
                     self.inventory &= !(1 << out);
-                    let (x, y, z) = (self.body.x, self.body.y, self.body.z);
+                    self.royale.alt &= !(1 << out);
                     let rarity = self.royale.rarity[out];
-                    self.royale
-                        .place_item(x, y, z, ITEM_WEAPON, out as u8, rarity);
+                    self.royale.place_item(x, y, z, ITEM_WEAPON, old, rarity);
                 }
-                if !owned || l.rarity > self.royale.rarity[id] {
+                if extra {
+                    self.royale.alt |= bit;
+                } else {
+                    self.royale.alt &= !bit;
+                }
+                if !same || l.rarity > self.royale.rarity[id] {
                     self.royale.rarity[id] = l.rarity;
                     self.tier[id] = [1, 1, 1, 2, 2, 3][l.rarity as usize];
                 }
