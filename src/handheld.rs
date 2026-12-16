@@ -61,6 +61,25 @@ impl Layout {
         }
     }
 
+    /// The pause disk. In the royale the map button takes the corner and
+    /// pause moves in beside it.
+    pub fn pause(self, royale: bool) -> [f32; 2] {
+        let right = self.width - self.edge;
+        [right - if royale { 186. } else { 290. }, self.top + 69.]
+    }
+
+    /// The royale's map button, in the top right corner.
+    pub fn map_button(self) -> [f32; 2] {
+        [self.width - self.edge - 76., self.top + 69.]
+    }
+
+    /// The royale's reload strip along the bottom right edge. It is drawn
+    /// inside the area that already reloads on a tap.
+    pub fn reload_strip(self) -> [f32; 4] {
+        let right = self.width - self.edge;
+        [right - 300., 790. - self.bottom, 260., 48.]
+    }
+
     pub fn stick(self) -> [f32; 2] {
         [self.edge + 195., 545. - 0.55 * self.bottom]
     }
@@ -100,6 +119,11 @@ pub(crate) const BUTTONS: [Button; 8] = [
 ];
 const ACTIONS: [&str; BUTTONS.len() + 2] = [
     "fire", "jump", "dodge", "slide", "grapple", "deploy", "cycle", "punch", "sprint", "tactical",
+];
+/// In the royale the power button heals and the punch button takes loot,
+/// the same actions as G and F on a keyboard.
+const ROYALE_ACTIONS: [&str; BUTTONS.len() + 2] = [
+    "fire", "jump", "dodge", "slide", "grapple", "gloves", "cycle", "inspect", "sprint", "tactical",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -157,6 +181,8 @@ pub struct Controls {
     tap: Option<Tap>,
     browse: Option<u8>,
     settings: Option<Preferences>,
+    /// Whether the buttons speak for a royale match.
+    royale: bool,
 }
 
 impl Default for Controls {
@@ -194,6 +220,7 @@ impl Controls {
             tap: None,
             browse: None,
             settings: None,
+            royale: false,
         }
     }
 
@@ -245,9 +272,10 @@ impl Controls {
     }
 
     fn screen(&mut self, s: &State) {
+        let won = s.royale.on && s.royale.phase == crate::royale::PHASE_OVER && s.royale.victory;
         let panel = if !self.started {
             Panel::Title
-        } else if s.health == 0 {
+        } else if s.health == 0 || (won && !s.map) {
             Panel::Ending
         } else if s.map {
             Panel::Map
@@ -262,9 +290,10 @@ impl Controls {
         } else {
             Panel::Live
         };
-        if panel != self.panel {
+        if panel != self.panel || s.royale.on != self.royale {
             self.cancel();
             self.panel = panel;
+            self.royale = s.royale.on;
         }
     }
 
@@ -303,7 +332,8 @@ impl Controls {
             }
             Panel::Gate => None,
             Panel::Map => key("map"),
-            Panel::Ending => (s.hurt >= crate::sim::FALL_IMPACT + crate::hud::RETRY_DELAY
+            Panel::Ending => ((s.health > 0
+                || s.hurt >= crate::sim::FALL_IMPACT + crate::hud::RETRY_DELAY)
                 && (590. ..=720.).contains(&y)
                 && dx.abs() <= 210.)
                 .then_some(Role::Tap(Tap::Key("retry"))),
@@ -354,6 +384,31 @@ impl Controls {
                     }),
                     ShopAction::Reroll => key("reload"),
                     ShopAction::Close => key("build"),
+                }
+            }
+            Panel::Live if s.royale.on => {
+                let near = |[u, v]: [f32; 2], r: f32| (x - u).hypot(y - v) <= r;
+                if near(layout.map_button(), 62.) {
+                    return key("map");
+                }
+                if near(layout.pause(true), 56.) {
+                    return key("pause");
+                }
+                if y > 761. - layout.bottom && x > right - 344. {
+                    return key("reload");
+                }
+                for button in BUTTONS {
+                    let [u, v, r] = layout.button(button);
+                    if near([u, v], r + 5.) {
+                        return Some(Role::Aim(Some(button)));
+                    }
+                }
+                if x < layout.width * 0.42
+                    && !self.fingers.iter().any(|f| matches!(f.role, Role::Stick))
+                {
+                    Some(Role::Stick)
+                } else {
+                    Some(Role::Aim(None))
                 }
             }
             Panel::Live => {
@@ -504,7 +559,12 @@ impl Controls {
                 _ => {}
             }
         }
-        for (i, name) in ACTIONS.iter().enumerate() {
+        let names = if self.royale {
+            &ROYALE_ACTIONS
+        } else {
+            &ACTIONS
+        };
+        for (i, name) in names.iter().enumerate() {
             let mask = 1 << i;
             let was = self.previous & mask != 0;
             let now = held & mask != 0;

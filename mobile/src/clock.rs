@@ -95,7 +95,7 @@ mod tests {
     fn muting_silences_the_stereo_frames_already_waiting_for_the_device() {
         use crate::play::Play;
         use game::handheld::Phase;
-        let mut play = Play::new(0, [1800, 900], Default::default()).unwrap();
+        let mut play = Play::classic(0, [1800, 900], Default::default()).unwrap();
         let ring = Speaker::new();
         for point in [[900., 645.], [1500., 58.], [900., 645.], [1220., 626.]] {
             play.touch(1, Phase::Down, point);

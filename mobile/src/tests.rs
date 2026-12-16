@@ -8,9 +8,21 @@ struct Run {
 
 impl Run {
     fn new() -> Self {
+        Self::with(true)
+    }
+
+    /// A royale match, as the app starts it.
+    fn royale() -> Self {
+        Self::with(false)
+    }
+
+    fn with(classic: bool) -> Self {
+        let args = game::Args {
+            classic,
+            ..Default::default()
+        };
         let mut r = Self {
-            sim: Sim::new::<game::TheGame>(game::Args::default(), game::SEED, game::IDENTITY)
-                .unwrap(),
+            sim: Sim::new::<game::TheGame>(args, game::SEED, game::IDENTITY).unwrap(),
             pad: Controls::new(),
         };
         r.pad.resize(1800., 900., [0.; 4]);
@@ -410,7 +422,7 @@ fn empty_gesture_slots_open_the_right_store_and_switch_to_the_purchased_action()
 #[test]
 fn held_menus_keep_their_image_without_stopping_audio_or_hiding_new_input() {
     use crate::play::Play;
-    let mut play = Play::new(0, [1800, 900], Default::default()).unwrap();
+    let mut play = Play::classic(0, [1800, 900], Default::default()).unwrap();
     let tap = |play: &mut Play, x, y| {
         play.touch(3, Down, [x, y]);
         play.touch(3, Up, [x, y]);
@@ -481,7 +493,7 @@ fn master_volume_scales_stereo_including_ambience_music_and_transients() {
     use crate::play::Play;
     use game::preferences::Preferences;
     let mix = |master, muted, music| {
-        let mut game = Play::new(
+        let mut game = Play::classic(
             0,
             [1800, 900],
             Preferences {
@@ -526,8 +538,8 @@ fn master_volume_scales_stereo_including_ambience_music_and_transients() {
 #[test]
 fn changing_volume_during_a_pause_scales_an_existing_sound_once() {
     use crate::play::Play;
-    let mut reference = Play::new(0, [1800, 900], Default::default()).unwrap();
-    let mut adjusted = Play::new(0, [1800, 900], Default::default()).unwrap();
+    let mut reference = Play::classic(0, [1800, 900], Default::default()).unwrap();
+    let mut adjusted = Play::classic(0, [1800, 900], Default::default()).unwrap();
     let tap = |game: &mut Play, at| {
         game.touch(1, Down, at);
         game.touch(1, Up, at);
@@ -658,4 +670,94 @@ fn new_run_requires_a_fresh_tap_on_the_visible_prompt() {
     }
     r.tap(900., 660.);
     assert_eq!(r.state().health, 100);
+}
+
+/// Ride the carrier, tap Jump, and fall to the ground.
+fn landed() -> Run {
+    let mut r = Run::royale();
+    assert!(r.state().royale.on);
+    r.run(200);
+    r.tap(1715., 403.);
+    assert_eq!(
+        r.state().royale.phase,
+        game::royale::PHASE_LIVE,
+        "Jump leaves the carrier"
+    );
+    for _ in 0..90 {
+        if r.run(60).royale.drop == game::royale::DROP_NONE {
+            break;
+        }
+    }
+    assert_eq!(r.state().royale.drop, game::royale::DROP_NONE);
+    r
+}
+
+#[test]
+fn royale_map_button_opens_the_map_while_the_match_keeps_running() {
+    let mut r = landed();
+    let before = r.state();
+    r.tap(1724., 69.);
+    assert!(r.state().map, "the map button opens the map");
+    let open = r.run(90);
+    assert!(open.map);
+    assert!(
+        open.royale.clock >= before.royale.clock + 90,
+        "the match keeps running"
+    );
+    r.tap(900., 450.);
+    assert!(!r.state().map, "a tap anywhere closes it");
+    r.tap(1614., 69.);
+    assert!(r.state().paused, "pause sits beside the map button");
+}
+
+#[test]
+fn royale_take_and_heal_buttons_pick_up_and_patch_up() {
+    let mut r = landed();
+    let mut s = r.state();
+    s.royale.loot.iter_mut().for_each(|l| l.kind = 0);
+    s.royale.place_item(
+        s.body.x,
+        s.body.y,
+        s.body.z,
+        game::royale::ITEM_WEAPON,
+        9,
+        2,
+    );
+    s.royale
+        .place_item(s.body.x, s.body.y, s.body.z, game::royale::ITEM_KIT, 1, 3);
+    s.health = 40;
+    r.sim.edit(|w| *w.resource_mut::<game::State>() = s);
+    r.run(2);
+    // Two taps on Take: the gun and the kit, in whichever order the reticle finds them.
+    for _ in 0..2 {
+        r.tap(1421., 461.);
+        r.run(2);
+    }
+    let s = r.state();
+    assert_eq!(
+        s.held_gun(game::royale::body(9)),
+        9,
+        "Take picked up the machine gun"
+    );
+    assert_eq!(s.royale.kits, 1, "Take picked up the kit");
+    // Heal starts the kit.
+    r.tap(1429., 673.);
+    let s = r.run(2);
+    assert!(s.royale.healing > 0, "Heal uses the kit");
+    assert_eq!(s.royale.kits, 0);
+}
+
+#[test]
+fn royale_new_match_button_starts_a_new_match() {
+    let mut r = landed();
+    let mut s = r.state();
+    s.health = 0;
+    s.hurt = 0;
+    r.sim.edit(|w| *w.resource_mut::<game::State>() = s);
+    r.run(200);
+    assert_eq!(r.state().health, 0);
+    r.tap(900., 655.);
+    let s = r.run(2);
+    assert!(s.health > 0, "the New Match button starts again");
+    assert_eq!(s.royale.drop, game::royale::DROP_RIDE);
 }

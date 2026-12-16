@@ -7,7 +7,7 @@ use overslop_mobile::play::Play;
 #[test]
 fn first_run_buys_a_shield_falls_and_restarts_with_two_thumbs() {
     let size = [1440, 720];
-    let mut play = Play::new(
+    let mut play = Play::classic(
         0,
         size,
         Preferences {

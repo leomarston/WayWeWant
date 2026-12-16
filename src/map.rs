@@ -109,7 +109,7 @@ impl Hud<'_> {
                 let ring = s.royale.ring;
                 let clock = super::royale::clock;
                 if ring.phase == 0 {
-                    "MATCH LIVE  ZONE FORMING".to_string()
+                    "ZONE FORMING".to_string()
                 } else if ring.closing() {
                     format!("ZONE {} CLOSING  {}", ring.phase, clock(ring.countdown()))
                 } else {

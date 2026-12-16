@@ -15,7 +15,7 @@ fn main() -> Result<(), String> {
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut surface = Display::headless(size)?;
-    let mut play = Play::new(0, size, Default::default())?;
+    let mut play = Play::classic(0, size, Default::default())?;
     let width = size[0] as f32 * 900. / size[1] as f32;
     let cx = width * 0.5;
     let edge = if width > 1800. { 110. } else { 0. };

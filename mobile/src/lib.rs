@@ -7,8 +7,15 @@ mod tests {
     #[test]
     fn native_game_starts_with_the_same_simulation_as_the_web_build() {
         use exact_game_session::core::Sim;
-        let mut sim =
-            Sim::new::<game::TheGame>(game::Args::default(), game::SEED, game::IDENTITY).unwrap();
+        let mut sim = Sim::new::<game::TheGame>(
+            game::Args {
+                classic: true,
+                ..Default::default()
+            },
+            game::SEED,
+            game::IDENTITY,
+        )
+        .unwrap();
         sim.step(60);
         let s = sim.world().resource::<game::State>();
         assert_eq!(s.wave, 1);

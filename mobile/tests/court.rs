@@ -217,7 +217,7 @@ impl Thumbs {
 
 #[test]
 fn two_thumbs_return_from_the_court() {
-    let mut play = Play::new(0, [1440, 720], Default::default()).unwrap();
+    let mut play = Play::classic(0, [1440, 720], Default::default()).unwrap();
     play.resize([1440, 720], [WIDTH, 900.], [90., 0., 90., 34.])
         .unwrap();
     let mut game = Pilot {

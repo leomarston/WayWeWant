@@ -36,13 +36,24 @@ pub struct Play {
 }
 
 impl Play {
+    /// The app: a royale match.
     pub fn new(entry: u32, size: [u32; 2], prefs: Preferences) -> Result<Self, String> {
+        Self::with(entry, size, prefs, false)
+    }
+
+    /// The original wave run, which the touch regression suite drives.
+    pub fn classic(entry: u32, size: [u32; 2], prefs: Preferences) -> Result<Self, String> {
+        Self::with(entry, size, prefs, true)
+    }
+
+    fn with(entry: u32, size: [u32; 2], prefs: Preferences, classic: bool) -> Result<Self, String> {
         let mut pad = Controls::new();
         pad.resize(size[0] as f32, size[1] as f32, [0.; 4]);
         pad.preferences(prefs);
         let mut session = Session::new(1, 0);
         let args = game::Args {
             entry,
+            classic,
             ..Default::default()
         };
         session.make(|| {

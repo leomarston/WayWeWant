@@ -1,7 +1,7 @@
 //! The match HUD. Flat panels, one accent (the storm-water teal), rarity
 //! colours only where they mean something, numbers large and labels small.
 //! Nothing here leans, glows or shouts.
-use super::Hud;
+use super::{Hud, TOUCH};
 use crate::{
     arsenal::FANG,
     render::{project, width},
@@ -26,6 +26,18 @@ pub(super) const ACCENT: u32 = 0x38C9C0;
 pub(super) const WARN: u32 = 0xF0644F;
 
 const PANEL: f32 = 0.62;
+
+/// On a phone the top right holds the map and pause buttons, so the counters
+/// and the zone line move in by this much.
+const PHONE_TOP_RIGHT: f32 = if TOUCH { 290. } else { 0. };
+/// The prompt word for a key: the key on a keyboard, the button on a phone.
+fn key(desk: &'static str, phone: &'static str) -> &'static str {
+    if TOUCH {
+        phone
+    } else {
+        desk
+    }
+}
 
 pub(super) fn clock(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
@@ -115,7 +127,7 @@ impl Hud<'_> {
         let r = &s.royale;
         let alive = r.alive() as usize + usize::from(s.health > 0);
         let y = 24.;
-        let mut x = self.w - 28.;
+        let mut x = self.w - 28. - PHONE_TOP_RIGHT;
         for (value, label) in [(s.kills as usize, "KILLS"), (alive, "ALIVE")] {
             let n = format!("{value}");
             let w = width(34., &n).max(width(13., label)) + 34.;
@@ -131,7 +143,7 @@ impl Hud<'_> {
     fn zone(&mut self, s: &State) {
         let r = &s.royale;
         let ring = r.ring;
-        let x = self.w - 28.;
+        let x = self.w - 28. - PHONE_TOP_RIGHT;
         let y = 104.;
         let (line, color) = if ring.phase == 0 {
             let wait = (20 * 60u32).saturating_sub(r.clock).div_ceil(60);
@@ -218,7 +230,7 @@ impl Hud<'_> {
     /// hands. Supplies sit under the strip with the key that uses them.
     fn vitals_royale(&mut self, s: &State) {
         let r = &s.royale;
-        let w = 560.;
+        let w = if TOUCH { 500. } else { 560. };
         let x = self.w * 0.5 - w * 0.5;
         let y = self.h - 98.;
         self.plate([x, y, w, 76.], PANEL);
@@ -291,7 +303,9 @@ impl Hud<'_> {
             sx -= 18.;
         }
         if r.kits + r.cells > 0 && r.healing == 0 && s.health < health_max {
-            self.keycap(sx - 26., y + 46., "G");
+            let cap = key("G", "HEAL");
+            let w = (width(16., cap) + 16.).max(28.);
+            self.keycap(sx - w, y + 46., cap);
         }
         if r.healing > 0 {
             let total = if r.heal_kind == royale::ITEM_KIT {
@@ -320,15 +334,21 @@ impl Hud<'_> {
     fn weapons(&mut self, s: &State) {
         let r = &s.royale;
         let held = s.weapon as usize;
-        let slot_w = 136.;
-        let slot_h = 88.;
-        let y = self.h - 22. - slot_h;
-        let right = self.w - 28.;
         let guns: Vec<usize> = (0..8)
             .filter(|&i| i != FANG && s.inventory & (1 << i) != 0)
             .chain([FANG])
             .collect();
-        let mut x = right - slot_w * guns.len() as f32 - 6. * (guns.len() as f32 - 1.);
+        // On a phone the right thumb's buttons own the bottom right, so the
+        // slots sit in a row above the vitals, with the magazine at their end.
+        let (slot_w, slot_h) = if TOUCH { (118., 70.) } else { (136., 88.) };
+        let row = slot_w * guns.len() as f32 + 6. * (guns.len() as f32 - 1.);
+        let (y, right) = if TOUCH {
+            (self.h - 98. - 10. - slot_h, self.w * 0.5 + row * 0.5)
+        } else {
+            (self.h - 22. - slot_h, self.w - 28.)
+        };
+        let mut x = right - row;
+        let icon = if TOUCH { 34. } else { 46. };
         for &id in &guns {
             let on = id == held;
             self.plate([x, y, slot_w, slot_h], if on { 0.84 } else { 0.42 });
@@ -346,7 +366,7 @@ impl Hud<'_> {
                 0.,
             );
             self.shape(
-                [x + 18., y + 8., slot_w - 36., 46.],
+                [x + 18., y + 8., slot_w - 36., icon],
                 PAPER,
                 if on { 1. } else { 0.42 },
                 16 + id as u32,
@@ -354,17 +374,24 @@ impl Hud<'_> {
             );
             self.fit(
                 x + slot_w * 0.5,
-                y + 60.,
-                14.,
+                y + icon + 14.,
+                if TOUCH { 13. } else { 14. },
                 slot_w - 14.,
                 if on { PAPER } else { MUTED },
                 royale::gun_name(s.held_gun(id)),
             );
             x += slot_w + 6.;
         }
-        // Ammo for the gun in hand.
+        // Ammo for the gun in hand: above the slots on a desk, beside them on a phone.
         if held != FANG {
-            let y = y - 58.;
+            let (y, right) = if TOUCH {
+                (
+                    y + 12.,
+                    right + 30. + width(46., "000") + width(19., "/ 000"),
+                )
+            } else {
+                (y - 58., right)
+            };
             let mag = if s.reload > 0 {
                 "--".to_owned()
             } else {
@@ -387,7 +414,7 @@ impl Hud<'_> {
             } else if s.ammo == 0 && r.reserve == 0 {
                 Some(("NO AMMO", WARN))
             } else if s.ammo == 0 {
-                Some(("R  RELOAD", WARN))
+                Some((key("R  RELOAD", "TAP RELOAD"), WARN))
             } else {
                 None
             };
@@ -408,7 +435,7 @@ impl Hud<'_> {
     fn compass(&mut self, s: &State) {
         let cx = self.w * 0.5;
         let y = 22.;
-        let half = 270.;
+        let half = if TOUCH { 200. } else { 270. };
         let span = 80_f32.to_radians();
         self.plate([cx - half, y, half * 2., 38.], 0.5);
         let heading = s.yaw.rem_euclid(TAU);
@@ -529,7 +556,8 @@ impl Hud<'_> {
         };
         let cx = self.w * 0.5;
         let y = self.h * 0.57;
-        let w = 44.
+        let w = 18.
+            + (width(16., key("F", "TAKE")) + 16.).max(28.)
             + width(19., &name)
             + if grade.is_empty() {
                 0.
@@ -546,7 +574,7 @@ impl Hud<'_> {
             0,
             0.,
         );
-        let kw = self.keycap(x + 9., y + 10., "F");
+        let kw = self.keycap(x + 9., y + 10., key("F", "TAKE"));
         let mut tx = x + 9. + kw + 12.;
         self.label(tx, y + 12., 19., PAPER, &name);
         tx += width(19., &name) + 16.;
@@ -581,8 +609,9 @@ impl Hud<'_> {
             )
         } else {
             format!(
-                "CLOSES IN {}  ·  OPEN THE MAP WITH M",
-                clock(r.ring.countdown())
+                "CLOSES IN {}  ·  {}",
+                clock(r.ring.countdown()),
+                key("OPEN THE MAP WITH M", "TAP MAP TO SEE IT")
             )
         };
         let cx = self.w * 0.5;
@@ -608,7 +637,7 @@ impl Hud<'_> {
                 let line = "JUMP";
                 let w = 26. + 10. + width(14., line);
                 if ready {
-                    let kw = self.keycap(cx - w * 0.5 - 20., y + 44., "SPACE");
+                    let kw = self.keycap(cx - w * 0.5 - 20., y + 44., key("SPACE", "TAP"));
                     self.label(cx - w * 0.5 - 20. + kw + 10., y + 49., 14., PAPER, line);
                 } else {
                     self.centered(cx, y + 49., 12., MUTED, "BOARDING");
@@ -710,7 +739,12 @@ impl Hud<'_> {
             self.centered(x + col * 0.5, y + 166., 28., PAPER, value);
             self.centered(x + col * 0.5, y + 202., 11., MUTED, label);
         }
-        if s.health > 0 || s.hurt >= crate::sim::FALL_IMPACT + super::RETRY_DELAY {
+        if TOUCH && (s.health > 0 || s.hurt >= crate::sim::FALL_IMPACT + super::RETRY_DELAY) {
+            // The tap target in handheld.rs: 590 to 720 down, 210 either side.
+            let (bx, by, bw, bh) = (cx - 200., 600., 400., 110.);
+            self.shape([bx, by, bw, bh], ACCENT, 1., 0, 0.);
+            self.centered(cx, by + 36., 34., BASE, "NEW MATCH");
+        } else if s.health > 0 || s.hurt >= crate::sim::FALL_IMPACT + super::RETRY_DELAY {
             let line = "NEW MATCH";
             let w = width(14., line) + 60.;
             let kw = self.keycap(cx - w * 0.5, y + 262., "ENTER");

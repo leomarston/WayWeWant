@@ -30,7 +30,7 @@ fn main() -> Result<(), String> {
         .map_err(|e| format!("{e}. fix: supply a readable touch file"))?;
     let mut contacts = recording::parse(&text, end)?;
     let mut screen = Display::headless(size)?;
-    let mut play = Play::new(
+    let mut play = Play::classic(
         number(entry)?,
         size,
         Preferences {

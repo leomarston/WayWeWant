@@ -24,11 +24,19 @@ pub(crate) fn compose(
         return;
     }
     if s.health == 0 {
-        h.ending(s);
+        if s.royale.on {
+            h.royale_end(s);
+        } else {
+            h.ending(s);
+        }
         return;
     }
     if s.map {
         h.map(s);
+        return;
+    }
+    if s.royale.on && s.royale.phase == crate::royale::PHASE_OVER && s.royale.victory {
+        h.royale_end(s);
         return;
     }
     if s.paused || s.choosing {
@@ -49,6 +57,18 @@ pub(crate) fn compose(
     }
     if s.gate != 0 {
         h.cinematic(s);
+        return;
+    }
+    if s.royale.on {
+        // The match HUD inside the safe area, then the thumbs on top.
+        h.origin = [layout.edge, layout.top];
+        h.w = layout.usable();
+        h.h -= layout.top + layout.bottom;
+        h.royale(s, aspect);
+        h.origin = [0.; 2];
+        h.w = layout.width;
+        h.h = 900.;
+        h.thumb_controls(s, pad, reachable);
         return;
     }
     h.targets(s, aspect);
@@ -312,8 +332,8 @@ impl Hud<'_> {
         if !engaged && s.time < 240 {
             self.centered(x, y + 119., 20., WHITE, "MOVE");
         }
-        let pause_x = pad.layout.width - pad.layout.edge - 290.;
-        let pause_y = pad.layout.top + 69.;
+        let royale = s.royale.on;
+        let [pause_x, pause_y] = pad.layout.pause(royale);
         disk(self, pause_x, pause_y, 46., INK, 0.82, 1);
         for dir in [-1., 1.] {
             self.shape(
@@ -324,10 +344,41 @@ impl Hud<'_> {
                 0.,
             );
         }
+        if royale {
+            // The map has its own button where the radar was, and the reload
+            // area in the corner gets a label, since the match shows no radar.
+            let [mx, my] = pad.layout.map_button();
+            disk(self, mx, my, 46., INK, 0.82, 1);
+            self.centered(mx, my - 10., 20., WHITE, "MAP");
+            let [rx, ry, rw, rh] = pad.layout.reload_strip();
+            let ready = s.reload == 0 && s.ammo < s.capacity() && s.royale.reserve > 0;
+            let gun = s.weapon as usize != crate::arsenal::FANG;
+            if gun {
+                self.shape([rx, ry, rw, rh], INK, 0.7, 0, 0.);
+            }
+            if gun {
+                self.centered(
+                    rx + rw * 0.5,
+                    ry + rh * 0.5 - 10.,
+                    20.,
+                    if ready { WHITE } else { COOL },
+                    if s.reload > 0 { "RELOADING" } else { "RELOAD" },
+                );
+            }
+        }
         for button in BUTTONS {
             use Button::*;
             let [u, v, r] = pad.layout.button(button);
             let (label, tint, ready) = match button {
+                Power if royale => (
+                    "HEAL",
+                    CYAN,
+                    s.royale.kits + s.royale.cells > 0
+                        && s.royale.healing == 0
+                        && s.health < s.max_health(),
+                ),
+                Punch if royale => ("TAKE", GOLD, s.royale.focus != 0),
+                Swap if royale => ("SWAP", WHITE, s.inventory.count_ones() > 1),
                 Fire => ("FIRE", GOLD, s.reload == 0 && s.punch == 0),
                 Punch => (
                     "PUNCH",
@@ -365,27 +416,34 @@ impl Hud<'_> {
             );
             disk(self, u, v, r, tint, opacity * 0.86, 4);
             let size = if button == Fire { r * 1.22 } else { r * 1.05 };
-            self.shape(
-                [u - size * 0.5, v - size * 0.5, size, size],
-                if on { INK } else { tint },
-                opacity,
-                // Tile 32 starts the font atlas.
-                if button == Punch {
-                    131
-                } else {
-                    25 + button as u32
-                },
-                0.,
-            );
+            if royale && matches!(button, Power | Punch) {
+                // No icon for these in the match: the word is the icon.
+                self.centered(u, v - 11., 20., if on { INK } else { tint }, label);
+            } else {
+                self.shape(
+                    [u - size * 0.5, v - size * 0.5, size, size],
+                    if on { INK } else { tint },
+                    opacity,
+                    // Tile 32 starts the font atlas.
+                    if button == Punch {
+                        131
+                    } else {
+                        25 + button as u32
+                    },
+                    0.,
+                );
+            }
             let time = if button == Power && s.deploy > 0 {
                 Some(format!("{}S", s.deploy.div_ceil(60)))
             } else {
                 None
             };
-            if time.is_some()
-                || s.time < 330
-                || (button == Power && s.power == 0)
-                || (button == Swap && s.inventory.count_ones() == 1)
+            let worded = royale && matches!(button, Power | Punch);
+            if !worded
+                && (time.is_some()
+                    || s.time < 330
+                    || (!royale && button == Power && s.power == 0)
+                    || (!royale && button == Swap && s.inventory.count_ones() == 1))
             {
                 let caption = time.as_deref().unwrap_or(label);
                 let w = width(18., caption) + 25.;
