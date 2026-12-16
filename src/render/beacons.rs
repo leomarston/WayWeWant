@@ -15,6 +15,7 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
     let p = s.body;
     let clock = s.time as f32 / 60.;
     carrier(s, meshes);
+    shelters(s, meshes);
     // Loot sits on the floor with a thin upright mark in its rarity colour.
     // Higher grades stand taller so they read across a room.
     for (i, l) in s.royale.loot.iter().enumerate() {
@@ -131,3 +132,25 @@ fn carrier(s: &State, meshes: &mut [Vec<Item>]) {
 }
 
 const COURIER: usize = 74;
+const SHEET: usize = 19;
+const SHELTER_SIGHT: f32 = 320.;
+
+/// The royale's open-roofed shelters, walled in the corrugated sheet of
+/// the district works. Each piece is the works mesh scaled to its box.
+fn shelters(s: &State, meshes: &mut [Vec<Item>]) {
+    let p = s.body;
+    for (i, b) in crate::world::shells::walls().iter().enumerate() {
+        let (dx, dy) = (b.x - p.x, b.y - p.y);
+        if dx * dx + dy * dy > SHELTER_SIGHT * SHELTER_SIGHT {
+            continue;
+        }
+        let area = crate::world::sector(b.x, b.y) as f32;
+        meshes[SHEET].push(Item::place(
+            SHEET,
+            [b.x, b.y, b.base],
+            [2. * b.hx, 2. * b.hy, b.top - b.base],
+            0.,
+            area + (i * 37 % 97) as f32 * 0.01,
+        ));
+    }
+}

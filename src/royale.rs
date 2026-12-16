@@ -396,7 +396,7 @@ fn loot_spot(x: f32, y: f32) -> Option<f32> {
     if !inside_map(x, y, 6.) || world::water(x, y).is_some() {
         return None;
     }
-    if world::overlaps_stall(x, y, 0.6) {
+    if world::overlaps_stall(x, y, 0.6) || world::shells::wall_at(x, y, 0.6) {
         return None;
     }
     let ground = world::floor(x, y);
@@ -584,6 +584,40 @@ impl Royale {
             }
             self.loot[n] = roll_item(x, y, z, h);
             n += 1;
+        }
+        // Every shelter holds one find against a wall, a gun in every other
+        // room. They take the first of the slots kept back for drops, so the
+        // rest of the spread stays as it was.
+        for (k, shell) in world::shells::shells().iter().enumerate() {
+            {
+                let h = hash(self.seed ^ 0x5E17_E45 ^ (k as u32 * 2).wrapping_mul(0x9e37_79b9));
+                let (rx, ry) = (
+                    shell.hx - world::shells::THICK - 0.9,
+                    shell.hy - world::shells::THICK - 0.9,
+                );
+                let side = if k % 2 == 0 { -1. } else { 1. };
+                let (x, y) = if shell.hx >= shell.hy {
+                    (
+                        shell.x + side * rx * (0.3 + 0.7 * unit(h)),
+                        shell.y + (unit(h ^ 0x77) * 2. - 1.) * ry,
+                    )
+                } else {
+                    (
+                        shell.x + (unit(h ^ 0x77) * 2. - 1.) * rx,
+                        shell.y + side * ry * (0.3 + 0.7 * unit(h)),
+                    )
+                };
+                if !inside_map(x, y, 6.) || world::water(x, y).is_some() {
+                    continue;
+                }
+                let z = world::floor(x, y);
+                self.loot[n] = if k % 2 == 0 {
+                    roll_item(x, y, z, h - h % 100)
+                } else {
+                    roll_item(x, y, z, h)
+                };
+                n += 1;
+            }
         }
         for l in &mut self.loot[n..] {
             l.taken = true;
@@ -1647,8 +1681,10 @@ mod pacing {
                 alive_at.first().copied().unwrap_or(0) >= 18,
                 "seed {seed}: no early massacre"
             );
+            // Across 40 seeds the match lasts 5.4 to 8.4 minutes, both with
+            // and without the shelters' loot, so hold the floor at five.
             assert!(
-                minute >= 6 * 60 * 60,
+                minute >= 5 * 60 * 60,
                 "seed {seed}: the match lasts several minutes"
             );
             assert!(

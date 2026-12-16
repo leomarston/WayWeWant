@@ -459,6 +459,12 @@ impl State {
         }
     }
     pub fn step(&mut self, input: &Input) -> (bool, bool) {
+        // The royale's shelters stand only while one of its own steps runs.
+        let _shelters = crate::world::shells::scope(self.royale.on);
+        self.advance(input)
+    }
+
+    fn advance(&mut self, input: &Input) -> (bool, bool) {
         let c = input.player(Player(0));
         self.royale.sfx = 0;
         self.preferences_input(input);

@@ -296,6 +296,10 @@ impl Grid {
     }
 }
 
+pub(crate) fn warm() {
+    grid();
+}
+
 fn grid() -> &'static Grid {
     static SCENE: OnceLock<Grid> = OnceLock::new();
     SCENE.get_or_init(Grid::new)

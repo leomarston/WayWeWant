@@ -381,3 +381,109 @@ fn the_three_extra_guns_drop_and_fire_with_their_own_handling() {
         "the machine gun lies on the ground"
     );
 }
+
+/// Put the player on the ground at a spot, facing a point, standing still.
+fn stand(sim: &mut Sim, at: [f32; 2], toward: [f32; 2]) {
+    sim.edit(|w| {
+        let mut s = w.resource_mut::<State>();
+        s.body.x = at[0];
+        s.body.y = at[1];
+        s.body.z = rogue_shooter_exact::world::floor(at[0], at[1]);
+        s.body.vx = 0.;
+        s.body.vy = 0.;
+        s.body.vz = 0.;
+        s.yaw = (toward[0] - at[0]).atan2(toward[1] - at[1]);
+        s.pitch = 0.;
+    });
+    sim.step(2);
+}
+
+fn walk(sim: &mut Sim, ticks: u64) {
+    input(sim, InputKind::Axis("move".into(), [0., 1.]));
+    sim.step(ticks);
+    input(sim, InputKind::Axis("move".into(), [0., 0.]));
+    sim.step(2);
+}
+
+#[test]
+fn shelters_stop_you_at_the_wall_and_let_you_in_at_the_door() {
+    use rogue_shooter_exact::world::shells;
+    let mut sim = dropped(SEED);
+    let mut walled = 0;
+    let mut entered = 0;
+    for shell in shells::shells().iter().take(6) {
+        let centre = [shell.x, shell.y];
+        // Outside the front wall beside the doorway, walking straight in.
+        let along_x = shell.hx >= shell.hy;
+        let (long, short) = (shell.hx.max(shell.hy), shell.hx.min(shell.hy));
+        let beside = |across: f32| {
+            if along_x {
+                [shell.x + 0.8 * long, shell.y - across]
+            } else {
+                [shell.x - across, shell.y + 0.8 * long]
+            }
+        };
+        stand(&mut sim, beside(short + 2.), beside(0.));
+        walk(&mut sim, 90);
+        let s = state(&sim);
+        if s.health == 0 {
+            break;
+        }
+        assert!(
+            !shell.contains(s.body.x, s.body.y),
+            "walked through a wall of {shell:?} to {:?}",
+            [s.body.x, s.body.y]
+        );
+        let across = if along_x {
+            (s.body.y - shell.y).abs()
+        } else {
+            (s.body.x - shell.x).abs()
+        };
+        assert!(
+            across < short + 0.6,
+            "never reached the wall: {across} of {short}"
+        );
+        walled += 1;
+        // Through the front doorway: in, and stopped by the back wall.
+        let [door, _] = shell.doors();
+        let out = [
+            door[0] + (door[0] - centre[0]).signum() * if along_x { 0. } else { 2. },
+            door[1] + (door[1] - centre[1]).signum() * if along_x { 2. } else { 0. },
+        ];
+        let inward = [2. * door[0] - out[0], 2. * door[1] - out[1]];
+        stand(&mut sim, out, inward);
+        walk(&mut sim, 90);
+        let s = state(&sim);
+        if s.health == 0 {
+            break;
+        }
+        assert!(
+            shell.contains(s.body.x, s.body.y),
+            "the doorway of {shell:?} let nobody in: {:?}",
+            [s.body.x, s.body.y]
+        );
+        entered += 1;
+    }
+    assert!(walled >= 3 && entered >= 3, "{walled} {entered}");
+}
+
+#[test]
+fn every_shelter_holds_a_find_and_every_other_one_a_gun() {
+    use rogue_shooter_exact::world::shells;
+    let s = state(&Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap());
+    let mut guns = 0;
+    for shell in shells::shells() {
+        let finds = s
+            .royale
+            .loot
+            .iter()
+            .filter(|l| l.kind != 0 && !l.taken && shell.contains(l.x, l.y));
+        let mut any = false;
+        for l in finds {
+            any = true;
+            guns += usize::from(l.kind == royale::ITEM_WEAPON);
+        }
+        assert!(any, "{shell:?} is empty");
+    }
+    assert!(guns * 2 >= shells::shells().len(), "{guns} guns");
+}

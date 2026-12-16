@@ -353,6 +353,10 @@ impl Survey {
     }
 }
 
+pub(crate) fn warm() {
+    survey();
+}
+
 fn survey() -> &'static Survey {
     static DATA: OnceLock<Survey> = OnceLock::new();
     DATA.get_or_init(Survey::new)

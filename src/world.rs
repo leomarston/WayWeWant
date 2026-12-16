@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 pub(crate) mod fixtures;
 mod grips;
 pub(crate) mod posts;
+pub mod shells;
 pub(crate) use grips::{prepare_grips, sway, Riding};
 mod roadbed;
 mod routes;
@@ -349,6 +350,30 @@ pub fn blocks() -> &'static [Block] {
 /// Query the square centred on (x,y), visiting a block once even when its
 /// footprint straddles several cells. No temporary set or heap allocation.
 pub fn nearby(x: f32, y: f32, radius: f32) -> impl Iterator<Item = &'static Block> {
+    static_nearby(x, y, radius).chain(shells::near(x, y, radius.max(0.)))
+}
+
+/// Finish every lazy survey now. The shelters call this before they first
+/// join the collision index, so none of these ever sees them.
+pub(crate) fn warm() {
+    layout();
+    crossings();
+    heights();
+    for i in 0..FALLS.len() {
+        pool(i);
+    }
+    pads();
+    spans();
+    spillway::lifts();
+    lots();
+    posts::warm();
+    fixtures::warm();
+    grips::warm();
+    crate::landscape::scenery();
+}
+
+/// The fixed blocks alone, the same in every mode.
+pub(crate) fn static_nearby(x: f32, y: f32, radius: f32) -> impl Iterator<Item = &'static Block> {
     let data = layout();
     let r = radius.max(0.);
     let (x0, x1) = (column(x - r), column(x + r));

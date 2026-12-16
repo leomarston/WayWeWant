@@ -13,6 +13,8 @@ const BRIDGE: u32 = 0xFFDB8B;
 const ZONE: u32 = 0x38C9C0;
 /// Ground outside the circle, as the HUD marks the burn.
 const WARN: u32 = 0xF0644F;
+/// Shelters on the royale chart, a pale plaster tone.
+const SHELTER: u32 = 0xF2B36B;
 
 // The 5, 20 and 30 round schedules repeat every 60 rounds. Ask the
 // director which boss actually owns each slot, including shared rounds.
@@ -137,6 +139,7 @@ impl Hud<'_> {
         self.centered((start + end) * 0.5, y - 28., 15., WHITE, "100 M");
         self.terrain(chart);
         if s.royale.on {
+            self.shelters(chart);
             self.zones(chart, s);
             self.caches(chart, s);
             self.pins(chart, s);
@@ -326,6 +329,34 @@ impl Hud<'_> {
         }
     }
 
+    /// The royale's open-roofed shelters, to scale with a dark rim.
+    fn shelters(&mut self, c: Chart) {
+        let unit = c.side / 1000.;
+        for shell in crate::world::shells::shells() {
+            let [u, v] = c.pin([shell.x, shell.y]);
+            // Drawn as a hollow room so it never reads as a solid cache.
+            let (w, h) = (
+                (2. * shell.hx * unit).max(9.),
+                (2. * shell.hy * unit).max(9.),
+            );
+            self.shape(
+                [u - w * 0.5 - 1.5, v - h * 0.5 - 1.5, w + 3., h + 3.],
+                INK,
+                1.,
+                0,
+                0.,
+            );
+            self.shape([u - w * 0.5, v - h * 0.5, w, h], SHELTER, 1., 0, 0.);
+            self.shape(
+                [u - w * 0.5 + 2.5, v - h * 0.5 + 2.5, w - 5., h - 5.],
+                INK,
+                1.,
+                0,
+                0.,
+            );
+        }
+    }
+
     /// Supply caches: rich ones larger, in the prized colour.
     fn caches(&mut self, c: Chart, s: &State) {
         for (i, &at) in s.royale.caches.iter().enumerate() {
@@ -348,6 +379,7 @@ impl Hud<'_> {
             "NEXT ZONE",
             "CACHE",
             "RICH CACHE",
+            "SHELTER",
             "LAUNCH",
             "LIFT",
         ];
@@ -364,7 +396,12 @@ impl Hud<'_> {
                 }
                 3 => self.mark(x, y, 12., WHITE, 0),
                 4 => self.mark(x, y, 22., crate::royale::RARITY_COLORS[5], 5),
-                5 => self.mark(x, y, 12., GREEN, 2),
+                5 => {
+                    self.mark(x, y, 14., INK, 0);
+                    self.mark(x, y, 11., SHELTER, 0);
+                    self.mark(x, y, 6., INK, 0);
+                }
+                6 => self.mark(x, y, 12., GREEN, 2),
                 _ => self.mark(x, y, 18., CYAN, LIFT),
             }
             self.label(x + 0.93 * size, y - size * 0.5, size, WHITE, name);

@@ -13,6 +13,10 @@ struct Post {
     reach: f32,
 }
 
+pub(crate) fn warm() {
+    columns();
+}
+
 fn columns() -> &'static [Vec<Post>] {
     static BINS: OnceLock<Vec<Vec<Post>>> = OnceLock::new();
     BINS.get_or_init(|| {
